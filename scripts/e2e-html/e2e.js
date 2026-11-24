@@ -1441,6 +1441,21 @@ async function v2Flow(browser, base, label, shots) {
       v.a === '800' && v.b === '900' && v.p === '201' && /saved as CUSTOM/.test(v.t) && s2.config.start === 810e6 && s2.cal.flow.start === 810e6 &&
       (await page.inputValue('#slotSel')) === '2' && /custom range 810–900 MHz \(201 points\)/.test(await page.textContent('#calsummary')), JSON.stringify({ v, cfg: s2.config }));
   });
+  await step(`${label}: the CUSTOM card: nothing saved, Set range, then OPEN without asking again`, async () => {
+    await page.click('#customCard');
+    await page.waitForSelector('#askView:not([hidden]) [data-choice=change]');
+    const d = await page.evaluate(() => ({ t: $('askText').textContent, use: document.querySelector('[data-choice=use]').disabled,
+      recal: document.querySelector('[data-choice=recal]').disabled, set: document.querySelector('[data-choice=change]').textContent }));
+    await page.click('[data-choice=change]');
+    await page.waitForSelector('#ccStart:visible');
+    await page.fill('#ccStart', '820'); await page.fill('#ccStop', '880');
+    await page.click('#askYes');
+    await page.waitForFunction(() => S.state.config.start === 820e6 && S.state.config.stop === 880e6 && !$('calbody').hidden);
+    await page.click('.calstep[data-step=open]');
+    await page.waitForFunction(() => S.state.cal.flow.steps.open === 'done' && S.state.cal.flow.start === 820e6, null, { timeout: 20000 });
+    check(`${label}: CUSTOM card: Use / Recalibrate disabled, Set range sets it, OPEN measures it at once`,
+      /No CUSTOM range saved yet/.test(d.t) && d.use && d.recal && /Set range/.test(d.set) && (await page.isHidden('#askView')), JSON.stringify(d));
+  });
   ctx.report();
   await ctx.close();
 

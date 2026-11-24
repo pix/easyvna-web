@@ -168,6 +168,13 @@ function renderProfiles() {
     b.onclick = () => selectProfile(p.id);
     box.appendChild(b);
   }
+  const sv = savedCustom(st), cb = document.createElement('button');
+  cb.type = 'button'; cb.className = 'profile'; cb.id = 'customCard';
+  cb.setAttribute('aria-pressed', String(!currentProfile()));
+  cb.innerHTML = `<span class="big">Custom</span><span class="sub">${sv ? `${mhzR(sv.start)}–${mhzR(sv.stop)} MHz` : 'your own range'}</span>
+    <span class="calnote ${sv ? 'ok' : ''}">${sv ? '✓ calibrated' + (sv.points > 1 ? ' · ' + sv.points + ' pts' : '') : 'nothing saved yet'}</span>`;
+  cb.onclick = customPanel;
+  box.appendChild(cb);
 }
 async function selectProfile(id) {
   await run(async () => {
@@ -199,18 +206,21 @@ function savedCustom(st) {
 }
 // Before OPEN on a custom range: the range and points to calibrate, the saved
 // custom range offered when it differs. false: cancelled.
-async function askCustomRange() {
-  const st = S.state, c = st.config, sv = savedCustom(st);
-  const differs = !!sv && (Math.abs(sv.start - c.start) >= 1 || Math.abs(sv.stop - c.stop) >= 1 || (sv.points > 1 && sv.points !== c.points));
+// opts.change: CUSTOM > Change range (starts from the saved range, only sets it)
+async function askCustomRange(opts = {}) {
+  const st = S.state, sv = savedCustom(st);
+  const c = opts.change && sv ? { start: sv.start, stop: sv.stop, points: sv.points > 1 ? sv.points : st.config.points } : st.config;
+  const differs = !opts.change && !!sv && (Math.abs(sv.start - c.start) >= 1 || Math.abs(sv.stop - c.stop) >= 1 || (sv.points > 1 && sv.points !== c.points));
   const choices = [...new Set([...(st.pointChoices || []), c.points, ...(sv && sv.points > 1 ? [sv.points] : [])])].sort((a, b) => a - b);
   const f = `<label class="stepsub">Start, MHz <input id="ccStart" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.start)}"></label>
     <label class="stepsub">Stop, MHz <input id="ccStop" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.stop)}"></label>
     <label class="stepsub">Points <select id="ccPts">${choices.map((n) => `<option value="${n}" ${n === c.points ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${differs ? `<p class="stepsub">Saved CUSTOM calibration: ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}. <button type="button" id="ccSaved">Use this range</button></p>` : ''}`;
-  const text = `The calibration is valid only over this range and these points. It is saved as CUSTOM` +
+  const text = opts.change ? 'The CUSTOM range to sweep and calibrate next (OPEN → SHORT → LOAD → DONE → SAVE, saved as CUSTOM).'
+    : `The calibration is valid only over this range and these points. It is saved as CUSTOM` +
     (differs ? ', replacing the saved CUSTOM calibration, which covers another range.' : (sv ? ', replacing the saved one.' : '.')) +
     (st.cal.status.applied ? ' OPEN resets the calibration in the NanoVNA\'s memory.' : '');
-  const pr = ask('Calibrate a custom range', text, 'Measure OPEN', f);
+  const pr = ask(opts.change ? 'CUSTOM range' : 'Calibrate a custom range', text, opts.change ? 'Set range' : 'Measure OPEN', f);
   if (differs) $('ccSaved').onclick = () => {
     $('ccStart').value = mhzR(sv.start); $('ccStop').value = mhzR(sv.stop);
     if (sv.points > 1) $('ccPts').value = String(sv.points);
@@ -220,8 +230,55 @@ async function askCustomRange() {
   const stop = Math.round(parseFloat(String($('ccStop').value).replace(',', '.')) * 1e6);
   const points = Number($('ccPts').value);
   if (!(start > 0 && stop > start)) throw new Error('give a start below the stop');
-  if (start !== c.start || stop !== c.stop || points !== c.points) await api('POST', 'api/config', { start, stop, points });
+  const cur = S.state.config;
+  if (start !== cur.start || stop !== cur.stop || points !== cur.points) await api('POST', 'api/config', { start, stop, points });
   return true;
+}
+
+// A choice dialog: the ask overlay with one button per choice ({key, label, primary, disabled});
+// resolves to the key, null when cancelled.
+function askChoice(title, text, choices) {
+  return new Promise((resolve) => {
+    $('askTitle').textContent = title; $('askText').textContent = text;
+    const f = $('askFields'); f.innerHTML = ''; f.hidden = true;
+    const box = document.querySelector('#askView .askbtns'), yes = $('askYes');
+    yes.hidden = true;
+    const btns = choices.map((c) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = c.primary ? 'primary' : ''; b.textContent = c.label; b.disabled = !!c.disabled;
+      b.dataset.choice = c.key;
+      box.appendChild(b);
+      return b;
+    });
+    const v = $('askView'); v.hidden = false;
+    const done = (x) => { v.hidden = true; btns.forEach((b) => b.remove()); yes.hidden = false; resolve(x); };
+    btns.forEach((b, i) => { b.onclick = () => done(choices[i].key); });
+    $('askNo').onclick = () => done(null);
+    (btns.find((b) => !b.disabled) || $('askNo')).focus();
+  });
+}
+
+// The CUSTOM card: the saved CUSTOM range, use it, change it, or calibrate it again
+async function customPanel() {
+  const st = S.state, sv = savedCustom(st);
+  const text = sv ? `Saved CUSTOM range: ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}, saved with its calibration.`
+    : 'No CUSTOM range saved yet: set one, then calibrate it (OPEN → SAVE).';
+  const k = await askChoice('CUSTOM', text, [
+    { key: 'use', label: 'Use it', primary: true, disabled: !sv },
+    { key: 'change', label: sv ? 'Change range…' : 'Set range…', primary: !sv },
+    { key: 'recal', label: 'Recalibrate', disabled: !sv },
+  ]);
+  if (!k) return;
+  await run(async () => {
+    if (k === 'use') { await selectProfile('custom'); return; }
+    if (k === 'change') { if (!(await askCustomRange({ change: true }))) return; }
+    else await selectProfile('custom');
+    const c = S.state.config;
+    S.customOk = `${c.start}/${c.stop}/${c.points}`;          // range just confirmed: OPEN does not ask again
+    S.calOpen = true; renderCal();
+    $('calstrip').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    toast(k === 'change' ? 'CUSTOM range set: now calibrate it, OPEN → SAVE' : 'Calibrate CUSTOM: OPEN → SAVE');
+  });
 }
 
 function renderCal() {
@@ -292,7 +349,8 @@ for (const btn of document.querySelectorAll('.calstep')) {
       return;
     }
     if (s === 'open' && S.state.tune.active) toast('TUNE closed: the calibration is for the profile range');
-    if (s === 'open' && !currentProfile()) {
+    const cc = S.state.config;
+    if (s === 'open' && !currentProfile() && S.customOk !== `${cc.start}/${cc.stop}/${cc.points}`) {
       if (!(await askCustomRange())) return;
     } else if (s === 'open' && S.state.cal.status.applied &&
         !(await ask('Start a new calibration?', S.state.info && S.state.info.hostCal ? 'OPEN starts a new calibration (the saved slots are untouched until you tap SAVE).'
