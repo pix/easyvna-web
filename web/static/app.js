@@ -179,13 +179,53 @@ async function selectProfile(id) {
 }
 
 // ---------- calibration strip ----------
+// A calibration is valid over its own range and points only: it belongs to the
+// slot of the profile with exactly that sweep, else to CUSTOM.
+function calSlotFor(st) {
+  const c = st.config;
+  const p = st.profiles.find((q) => Math.abs(q.start - c.start) < 1 && Math.abs(q.stop - c.stop) < 1 && q.points === c.points);
+  return p ? p.calSlot : CUSTOM_SLOT;
+}
+// The saved custom calibration's range (device custom profile, or this app's slot record), null: none
+function savedCustom(st) {
+  const dc = st.deviceProfiles && st.deviceProfiles.custom;
+  const meta = st.cal.settings.slots && st.cal.settings.slots[CUSTOM_SLOT];
+  return dc && dc.cal ? dc : (!st.deviceProfiles && meta ? meta : null);
+}
+// Before OPEN on a custom range: the range and points to calibrate, the saved
+// custom range offered when it differs. false: cancelled.
+async function askCustomRange() {
+  const st = S.state, c = st.config, sv = savedCustom(st);
+  const differs = !!sv && (Math.abs(sv.start - c.start) >= 1 || Math.abs(sv.stop - c.stop) >= 1 || (sv.points > 1 && sv.points !== c.points));
+  const choices = [...new Set([...(st.pointChoices || []), c.points, ...(sv && sv.points > 1 ? [sv.points] : [])])].sort((a, b) => a - b);
+  const f = `<label class="stepsub">Start, MHz <input id="ccStart" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.start)}"></label>
+    <label class="stepsub">Stop, MHz <input id="ccStop" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.stop)}"></label>
+    <label class="stepsub">Points <select id="ccPts">${choices.map((n) => `<option value="${n}" ${n === c.points ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${differs ? `<p class="stepsub">Saved custom calibration (slot ${CUSTOM_SLOT}): ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}. <button type="button" id="ccSaved">Use this range</button></p>` : ''}`;
+  const text = `The calibration is valid only over this range and these points. It is saved to slot ${CUSTOM_SLOT} (CUSTOM)` +
+    (differs ? ', replacing the saved custom calibration, which covers another range.' : '.') +
+    (st.cal.status.applied ? ' OPEN resets the calibration in the NanoVNA\'s memory.' : '');
+  const pr = ask('Calibrate a custom range', text, 'Measure OPEN', f);
+  if (differs) $('ccSaved').onclick = () => {
+    $('ccStart').value = mhzR(sv.start); $('ccStop').value = mhzR(sv.stop);
+    if (sv.points > 1) $('ccPts').value = String(sv.points);
+  };
+  if (!(await pr)) return false;
+  const start = Math.round(parseFloat(String($('ccStart').value).replace(',', '.')) * 1e6);
+  const stop = Math.round(parseFloat(String($('ccStop').value).replace(',', '.')) * 1e6);
+  const points = Number($('ccPts').value);
+  if (!(start > 0 && stop > start)) throw new Error('give a start below the stop');
+  if (start !== c.start || stop !== c.stop || points !== c.points) await api('POST', 'api/config', { start, stop, points });
+  return true;
+}
+
 function renderCal() {
   const st = S.state, c = st.cal, cfg = st.config, p = currentProfile();
-  const name = p ? (p.identify ? p.label : p.label + ' MHz') + ' profile' : 'custom range';
+  const name = p ? (p.identify ? p.label : p.label + ' MHz') + ' profile' : `custom range ${mhzR(cfg.start)}–${mhzR(cfg.stop)} MHz (${cfg.points} points)`;
   const a = c.active;
   const good = st.connected && a && c.matches && c.status.applied;
   const flow = c.flow || { steps: {} };
-  const flowCurrent = flow.profile === cfg.profile && flow.start === cfg.start && flow.stop === cfg.stop;
+  const flowCurrent = flow.profile === cfg.profile && flow.start === cfg.start && flow.stop === cfg.stop && (!flow.points || flow.points === cfg.points);
   const steps = flowCurrent ? flow.steps || {} : {};
   const inFlow = Object.keys(steps).length > 0 && steps.save !== 'done';
   const open = !st.readOnly && st.connected && (S.calOpen || !good || inFlow);
@@ -219,7 +259,7 @@ function renderCal() {
   }
   const sel = $('slotSel'), n = (st.info && st.info.calSlots) || 7;
   if (sel.options.length !== n) { sel.innerHTML = ''; for (let i = 0; i < n; i++) sel.add(new Option(String(i), String(i))); }
-  if (document.activeElement !== sel) sel.value = String(p ? p.calSlot : CUSTOM_SLOT);
+  if (document.activeElement !== sel) sel.value = String(calSlotFor(st));
   $('slotlbl').textContent = '→ ' + sel.value;
   $('btnRecall').disabled = busy || !st.connected;
   $('autoRecall').checked = !!c.settings.autoRecall;
@@ -245,7 +285,10 @@ for (const btn of document.querySelectorAll('.calstep')) {
       toast('Calibration saved to slot ' + slot); S.calOpen = false;
       return;
     }
-    if (s === 'open' && S.state.cal.status.applied &&
+    if (s === 'open' && S.state.tune.active) toast('TUNE closed: the calibration is for the profile range');
+    if (s === 'open' && !currentProfile()) {
+      if (!(await askCustomRange())) return;
+    } else if (s === 'open' && S.state.cal.status.applied &&
         !(await ask('Start a new calibration?', S.state.info && S.state.info.hostCal ? 'OPEN starts a new calibration (the saved slots are untouched until you tap SAVE).'
           : 'OPEN resets the calibration in the NanoVNA\'s memory (the saved slots are untouched until you tap SAVE).', 'Reset and measure OPEN'))) return;
     await api('POST', 'api/cal/step/' + s, s === 'open' ? { fresh: true } : {});
@@ -427,9 +470,7 @@ function renderHoldPanel() {
 // ---------- advanced ----------
 function renderAdvanced() {
   const st = S.state, cfg = st.config;
-  const dc = st.deviceProfiles && st.deviceProfiles.custom;
-  const meta = st.cal.settings.slots && st.cal.settings.slots[CUSTOM_SLOT];
-  const src = dc && dc.cal ? dc : (!st.deviceProfiles && meta ? meta : null);
+  const src = savedCustom(st);
   const cb = $('btnCustom');
   cb.hidden = !src;
   if (src) cb.textContent = `Load saved custom range ${mhzR(src.start)}–${mhzR(src.stop)} MHz (slot ${CUSTOM_SLOT})`;

@@ -229,6 +229,15 @@ matches the profile. Otherwise it opens a one-tap
 the cable, where the antenna goes. Each profile has its own calibration slot,
 so this is a one-time job per band.
 
+A calibration is only valid over the range and points it was measured on, so:
+- **TUNE** is closed when a calibration starts: it calibrates the profile
+  (401 points over its range), never TUNE's narrow 101 point window.
+- On a **custom range**, OPEN first asks the start, stop and points, and
+  offers the range of the saved custom calibration when it differs.
+- **SAVE** goes to the slot of the profile with exactly that sweep, else to
+  the custom slot 2. Saving a calibration to another profile's slot is
+  refused, so it cannot replace that profile's calibration.
+
 ### 3. Read the verdict
 
 Each band gets **PASS**, **OK** or **FAIL** from its worst in-band SWR

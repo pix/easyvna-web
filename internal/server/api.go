@@ -610,16 +610,20 @@ func (s *Server) hCalStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	tuneClosed := s.endTuneForCalLocked()
 	cfg := s.cfg
 	rng := cfg.scanRequest()
 	if req.Fresh || step == vna.CalReset || s.cal.Flow.Profile != cfg.Profile ||
-		s.cal.Flow.Start != cfg.Start || s.cal.Flow.Stop != cfg.Stop {
-		s.cal.Flow = CalFlow{Profile: cfg.Profile, Start: cfg.Start, Stop: cfg.Stop, Steps: map[string]string{}}
+		s.cal.Flow.Start != cfg.Start || s.cal.Flow.Stop != cfg.Stop || s.cal.Flow.Points != cfg.Points {
+		s.cal.Flow = CalFlow{Profile: cfg.Profile, Start: cfg.Start, Stop: cfg.Stop, Points: cfg.Points, Steps: map[string]string{}}
 		req.Fresh = true
 	}
 	s.cal.Flow.Steps[string(step)] = "running"
 	s.cal.Flow.Message = fmt.Sprintf("measuring %s…", strings.ToUpper(string(step)))
 	s.mu.Unlock()
+	if tuneClosed {
+		s.publishState()
+	}
 	s.setBusy("cal " + string(step))
 	defer s.setBusy("")
 
@@ -711,12 +715,18 @@ func (s *Server) hCalSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	cfg := s.cfg
-	slot := CustomSlot
-	if p, ok := s.profile(cfg.Profile); ok {
-		slot = p.CalSlot
+	calRng := CalRange{Start: cfg.Start, Stop: cfg.Stop, Points: cfg.Points}
+	if s.cal.Active != nil {
+		calRng = *s.cal.Active
 	}
+	slot := s.calSlotForLocked(calRng)
 	if req.Slot != nil {
 		slot = *req.Slot
+	}
+	if err := s.checkSaveSlotLocked(slot, calRng); err != nil {
+		s.mu.Unlock()
+		writeErr(w, http.StatusConflict, err)
+		return
 	}
 	s.mu.Unlock()
 	if err := dev.SaveCal(r.Context(), slot); err != nil {

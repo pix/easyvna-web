@@ -55,6 +55,7 @@ type CalFlow struct {
 	Profile string            `json:"profile"`
 	Start   float64           `json:"start"`
 	Stop    float64           `json:"stop"`
+	Points  int               `json:"points"`
 	Steps   map[string]string `json:"steps"` // step -> "running" | "done" | "error"
 	Message string            `json:"message"`
 }

@@ -1,0 +1,59 @@
+package server
+
+import (
+	"fmt"
+	"math"
+)
+
+// A calibration is only valid over the range and points it was measured on,
+// so the slot it is saved to must agree: a profile's slot holds that
+// profile's own calibration (the EasyVNA firmware and the auto-recall check
+// the range and points before using it), anything else goes to CUSTOM.
+
+// sameRange reports whether a calibration range is exactly a profile's sweep.
+func sameRange(r CalRange, p Profile) bool {
+	return math.Abs(r.Start-p.Start) < 1 && math.Abs(r.Stop-p.Stop) < 1 && (r.Points == 0 || r.Points == p.Points)
+}
+
+// calSlotForLocked is the slot a calibration over r belongs to: the profile
+// with exactly that sweep, else CUSTOM.
+func (s *Server) calSlotForLocked(r CalRange) int {
+	for _, p := range s.profiles {
+		if sameRange(r, p) {
+			return p.CalSlot
+		}
+	}
+	return CustomSlot
+}
+
+// checkSaveSlotLocked refuses to save a calibration over r to the slot of a
+// profile with another sweep: it would replace that profile's calibration
+// with one its firmware profile or the auto-recall then ignores.
+func (s *Server) checkSaveSlotLocked(slot int, r CalRange) error {
+	for _, p := range s.profiles {
+		if p.CalSlot != slot || sameRange(r, p) {
+			continue
+		}
+		where := fmt.Sprintf("save it to slot %d instead", s.calSlotForLocked(r))
+		if s.calSlotForLocked(r) == slot {
+			where = "save it to a slot no profile uses"
+		}
+		return fmt.Errorf("slot %d holds the calibration of the %s profile (%s, %d points); this one is %s, %d points: %s",
+			slot, p.Label, mhzRange(p.Start, p.Stop), p.Points, mhzRange(r.Start, r.Stop), r.Points, where)
+	}
+	return nil
+}
+
+// endTuneForCalLocked closes TUNE before a calibration step: TUNE sweeps a
+// narrow 101 point window, and the calibration is for the profile under it.
+func (s *Server) endTuneForCalLocked() bool {
+	t := s.tune
+	if t == nil {
+		return false
+	}
+	s.tune = nil
+	avg := s.cfg.Avg
+	s.cfg = t.Base
+	s.cfg.Avg = avg
+	return true
+}

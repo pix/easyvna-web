@@ -1427,6 +1427,20 @@ async function v2Flow(browser, base, label, shots) {
     await sweepDone(page, () => page.locator('.profile', { hasText: '869' }).first().click());
     check(`${label}: the saved host calibration comes back after a reload`, await page.evaluate(() => S.res.calApplied && S.state.cal.status.applied));
   });
+  await step(`${label}: a custom range calibration asks the range, saves to CUSTOM`, async () => {
+    await api(page, 'POST', 'api/config', { start: 800e6, stop: 900e6, points: 201 });
+    await page.waitForFunction(() => !currentProfile() && !$('calbody').hidden);
+    await page.click('.calstep[data-step=open]');
+    await page.waitForSelector('#ccStart:visible');
+    const v = await page.evaluate(() => ({ a: $('ccStart').value, b: $('ccStop').value, p: $('ccPts').value, t: $('askText').textContent }));
+    await page.fill('#ccStart', '810');
+    await page.click('#askYes');
+    await page.waitForFunction(() => S.state.cal.flow.steps.open === 'done', null, { timeout: 20000 });
+    const s2 = await st(page);
+    check(`${label}: custom OPEN shows start/stop/points, applies the edited range, slot 2`,
+      v.a === '800' && v.b === '900' && v.p === '201' && /slot 2 \(CUSTOM\)/.test(v.t) && s2.config.start === 810e6 && s2.cal.flow.start === 810e6 &&
+      (await page.inputValue('#slotSel')) === '2' && /custom range 810–900 MHz \(201 points\)/.test(await page.textContent('#calsummary')), JSON.stringify({ v, cfg: s2.config }));
+  });
   ctx.report();
   await ctx.close();
 
