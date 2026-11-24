@@ -110,7 +110,7 @@ const STEP_HELP = {
   short: 'Fit the SHORT, then tap SHORT.',
   load: 'Fit the 50 Ω LOAD, then tap LOAD.',
   done: 'Tap DONE to compute and apply the correction.',
-  save: 'Tap SAVE to store it in this profile\'s slot.',
+  save: 'Tap SAVE to keep it for this profile.',
 };
 function currentProfile() {
   const st = S.state; if (!st) return null;
@@ -164,7 +164,7 @@ function renderProfiles() {
     const saved = dp ? dp.cal : !!(meta && meta.start === p.start && meta.stop === p.stop);
     const big = p.identify ? esc(p.label) : `${esc(p.label)}<small>MHz</small>`;
     b.innerHTML = `<span class="big">${big}</span><span class="sub">${esc(p.sub)}</span>
-      <span class="calnote ${saved ? 'ok' : ''}">${saved ? '✓ cal in slot ' + p.calSlot : 'slot ' + p.calSlot + ': no cal yet'}</span>`;
+      <span class="calnote ${saved ? 'ok' : ''}">${saved ? '✓ calibrated' : 'not calibrated yet'}</span>`;
     b.onclick = () => selectProfile(p.id);
     box.appendChild(b);
   }
@@ -181,6 +181,11 @@ async function selectProfile(id) {
 // ---------- calibration strip ----------
 // A calibration is valid over its own range and points only: it belongs to the
 // slot of the profile with exactly that sweep, else to CUSTOM.
+// The name of a calibration slot: the profile that owns it, CUSTOM, or "slot N" (free)
+function slotName(st, n) {
+  const p = st.profiles.find((q) => q.calSlot === n);
+  return p ? p.label : n === CUSTOM_SLOT ? 'CUSTOM' : 'slot ' + n;
+}
 function calSlotFor(st) {
   const c = st.config;
   const p = st.profiles.find((q) => Math.abs(q.start - c.start) < 1 && Math.abs(q.stop - c.stop) < 1 && q.points === c.points);
@@ -201,9 +206,9 @@ async function askCustomRange() {
   const f = `<label class="stepsub">Start, MHz <input id="ccStart" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.start)}"></label>
     <label class="stepsub">Stop, MHz <input id="ccStop" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.stop)}"></label>
     <label class="stepsub">Points <select id="ccPts">${choices.map((n) => `<option value="${n}" ${n === c.points ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    ${differs ? `<p class="stepsub">Saved custom calibration (slot ${CUSTOM_SLOT}): ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}. <button type="button" id="ccSaved">Use this range</button></p>` : ''}`;
-  const text = `The calibration is valid only over this range and these points. It is saved to slot ${CUSTOM_SLOT} (CUSTOM)` +
-    (differs ? ', replacing the saved custom calibration, which covers another range.' : '.') +
+    ${differs ? `<p class="stepsub">Saved CUSTOM calibration: ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}. <button type="button" id="ccSaved">Use this range</button></p>` : ''}`;
+  const text = `The calibration is valid only over this range and these points. It is saved as CUSTOM` +
+    (differs ? ', replacing the saved CUSTOM calibration, which covers another range.' : (sv ? ', replacing the saved one.' : '.')) +
     (st.cal.status.applied ? ' OPEN resets the calibration in the NanoVNA\'s memory.' : '');
   const pr = ask('Calibrate a custom range', text, 'Measure OPEN', f);
   if (differs) $('ccSaved').onclick = () => {
@@ -258,9 +263,10 @@ function renderCal() {
       (s === 'save' && steps.done !== 'done' && !(c.active && c.matches));
   }
   const sel = $('slotSel'), n = (st.info && st.info.calSlots) || 7;
-  if (sel.options.length !== n) { sel.innerHTML = ''; for (let i = 0; i < n; i++) sel.add(new Option(String(i), String(i))); }
+  const names = Array.from({ length: n }, (_, i) => slotName(st, i));
+  if ([...sel.options].map((o) => o.text).join() !== names.join()) { sel.innerHTML = ''; names.forEach((t, i) => sel.add(new Option(t, String(i)))); }
   if (document.activeElement !== sel) sel.value = String(calSlotFor(st));
-  $('slotlbl').textContent = '→ ' + sel.value;
+  $('slotlbl').textContent = '→ ' + slotName(st, Number(sel.value));
   $('btnRecall').disabled = busy || !st.connected;
   $('autoRecall').checked = !!c.settings.autoRecall;
   let msg;
@@ -276,13 +282,13 @@ for (const btn of document.querySelectorAll('.calstep')) {
   btn.onclick = () => run(async () => {
     const s = btn.dataset.step;
     if (s === 'save') {
-      const slot = $('slotSel').value;
+      const slot = $('slotSel').value, name = slotName(S.state, Number(slot));
       const dp = S.state.deviceProfiles;
       const hc = S.state.info && S.state.info.hostCal;
-      if (!(await ask(`Save to slot ${slot}?`, hc ? `This overwrites the calibration EasyVNA Web keeps in slot ${slot} for this NanoVNA (in ${HOST ? 'this browser' : 'the data folder'}; the device itself stores none).`
-        : `This overwrites whatever calibration is stored in slot ${slot} on the NanoVNA${dp ? ' (the device profile using this slot will load it)' : ''}. It cannot be undone from here.`, `Save to slot ${slot}`))) return;
+      if (!(await ask(`Save as ${name}?`, hc ? `This replaces the ${name} calibration EasyVNA Web keeps for this NanoVNA (in ${HOST ? 'this browser' : 'the data folder'}; the device itself stores none).`
+        : `This replaces the ${name} calibration stored on the NanoVNA${dp ? ' (the device\'s ' + name + ' profile will load it)' : ''}. It cannot be undone from here.`, `Save as ${name}`))) return;
       await api('POST', 'api/cal/save', { slot: Number(slot) });
-      toast('Calibration saved to slot ' + slot); S.calOpen = false;
+      toast('Calibration saved as ' + name); S.calOpen = false;
       return;
     }
     if (s === 'open' && S.state.tune.active) toast('TUNE closed: the calibration is for the profile range');
@@ -297,14 +303,14 @@ for (const btn of document.querySelectorAll('.calstep')) {
 }
 $('slotSel').onchange = () => run(async () => {
   const p = currentProfile();
-  $('slotlbl').textContent = '→ ' + $('slotSel').value;
+  $('slotlbl').textContent = '→ ' + slotName(S.state, Number($('slotSel').value));
   if (p) await api('PUT', `api/profiles/${encodeURIComponent(p.id)}/slot`, { slot: Number($('slotSel').value) });
 });
 $('btnRecall').onclick = () => run(async () => {
-  const slot = $('slotSel').value;
-  if (!(await ask(`Recall slot ${slot}?`, `Loads slot ${slot} into the NanoVNA (replaces the calibration in use, nothing is saved).`, 'Recall'))) return;
+  const slot = $('slotSel').value, name = slotName(S.state, Number(slot));
+  if (!(await ask(`Load the saved ${name} calibration?`, `Loads it into the NanoVNA (replaces the calibration in use, nothing is saved).`, 'Load'))) return;
   await api('POST', 'api/cal/recall', { slot: Number(slot) });
-  toast('Recalled slot ' + slot);
+  toast(`Loaded the saved ${name} calibration`);
 });
 $('autoRecall').onchange = () => run(() => api('POST', 'api/settings', { autoRecall: $('autoRecall').checked }));
 
@@ -473,7 +479,7 @@ function renderAdvanced() {
   const src = savedCustom(st);
   const cb = $('btnCustom');
   cb.hidden = !src;
-  if (src) cb.textContent = `Load saved custom range ${mhzR(src.start)}–${mhzR(src.stop)} MHz (slot ${CUSTOM_SLOT})`;
+  if (src) cb.textContent = `Load the saved CUSTOM range ${mhzR(src.start)}–${mhzR(src.stop)} MHz`;
   if ($('advForm').contains(document.activeElement) || st.tune.active) return;
   $('advStart').value = String(cfg.start / 1e6);
   $('advStop').value = String(cfg.stop / 1e6);

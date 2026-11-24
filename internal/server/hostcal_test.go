@@ -119,7 +119,7 @@ func TestHostCalibrationOnV2(t *testing.T) {
 	}
 	// Reconnecting (new device session) loads the profile's calibration.
 	call(t, ts, "POST", "/api/connect", "", &state)
-	if !state.Cal.Status.Applied || state.Cal.Active == nil || state.Cal.Active.Source != "slot 5" {
+	if !state.Cal.Status.Applied || state.Cal.Active == nil || state.Cal.Active.Source != "saved as 869" {
 		t.Fatalf("reconnect: %+v", state.Cal)
 	}
 	// Another profile has none yet; coming back recalls slot 5.
@@ -127,7 +127,7 @@ func TestHostCalibrationOnV2(t *testing.T) {
 	call(t, ts, "POST", "/api/profile", `{"id":"433"}`, &pr)
 	call(t, ts, "POST", "/api/cal/step/reset", "{}", nil)
 	call(t, ts, "POST", "/api/profile", `{"id":"869"}`, &pr)
-	if !pr.State.Cal.Status.Applied || pr.Message != "recalled calibration slot 5" {
+	if !pr.State.Cal.Status.Applied || pr.Message != "recalled the saved 869 calibration" {
 		t.Fatalf("auto-recall: %q %+v", pr.Message, pr.State.Cal.Status)
 	}
 	// TUNE's narrow window uses interpolated terms.

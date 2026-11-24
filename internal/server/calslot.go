@@ -34,12 +34,12 @@ func (s *Server) checkSaveSlotLocked(slot int, r CalRange) error {
 		if p.CalSlot != slot || sameRange(r, p) {
 			continue
 		}
-		where := fmt.Sprintf("save it to slot %d instead", s.calSlotForLocked(r))
+		where := "save it as " + s.slotNameLocked(s.calSlotForLocked(r)) + " instead"
 		if s.calSlotForLocked(r) == slot {
 			where = "save it to a slot no profile uses"
 		}
-		return fmt.Errorf("slot %d holds the calibration of the %s profile (%s, %d points); this one is %s, %d points: %s",
-			slot, p.Label, mhzRange(p.Start, p.Stop), p.Points, mhzRange(r.Start, r.Stop), r.Points, where)
+		return fmt.Errorf("this would replace the %s calibration (%s, %d points) with one over %s, %d points: %s",
+			p.Label, mhzRange(p.Start, p.Stop), p.Points, mhzRange(r.Start, r.Stop), r.Points, where)
 	}
 	return nil
 }
@@ -56,4 +56,24 @@ func (s *Server) endTuneForCalLocked() bool {
 	s.cfg = t.Base
 	s.cfg.Avg = avg
 	return true
+}
+
+// slotNameLocked names a calibration slot for the user: the profile that
+// owns it ("869", "Wide"), "CUSTOM", or "slot N" for a free one.
+func (s *Server) slotNameLocked(n int) string {
+	for _, p := range s.profiles {
+		if p.CalSlot == n {
+			return p.Label
+		}
+	}
+	if n == CustomSlot {
+		return "CUSTOM"
+	}
+	return fmt.Sprintf("slot %d", n)
+}
+
+func (s *Server) slotName(n int) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.slotNameLocked(n)
 }

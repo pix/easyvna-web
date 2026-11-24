@@ -1437,8 +1437,8 @@ async function v2Flow(browser, base, label, shots) {
     await page.click('#askYes');
     await page.waitForFunction(() => S.state.cal.flow.steps.open === 'done', null, { timeout: 20000 });
     const s2 = await st(page);
-    check(`${label}: custom OPEN shows start/stop/points, applies the edited range, slot 2`,
-      v.a === '800' && v.b === '900' && v.p === '201' && /slot 2 \(CUSTOM\)/.test(v.t) && s2.config.start === 810e6 && s2.cal.flow.start === 810e6 &&
+    check(`${label}: custom OPEN shows start/stop/points, applies the edited range, saved as CUSTOM`,
+      v.a === '800' && v.b === '900' && v.p === '201' && /saved as CUSTOM/.test(v.t) && s2.config.start === 810e6 && s2.cal.flow.start === 810e6 &&
       (await page.inputValue('#slotSel')) === '2' && /custom range 810–900 MHz \(201 points\)/.test(await page.textContent('#calsummary')), JSON.stringify({ v, cfg: s2.config }));
   });
   ctx.report();

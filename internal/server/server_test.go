@@ -151,14 +151,14 @@ func TestDeviceProfilesDriveCalibration(t *testing.T) {
 		Message string `json:"message"`
 	}
 	call(t, ts, "POST", "/api/profile", `{"id":"wide"}`, &pr)
-	if !strings.Contains(pr.Message, "device profile wide applied, calibration slot 3 loaded") {
+	if !strings.Contains(pr.Message, "device profile wide applied, its saved calibration loaded") {
 		t.Errorf("message %q", pr.Message)
 	}
 	if pr.State.Cal.Active == nil || *pr.State.Cal.Active.Slot != 3 || pr.State.Cal.Matches == nil || !*pr.State.Cal.Matches {
 		t.Errorf("active cal: %+v", pr.State.Cal)
 	}
 	call(t, ts, "POST", "/api/profile", `{"id":"915"}`, &pr)
-	if !strings.Contains(pr.Message, "slot 6 has no calibration") || *pr.State.Cal.Matches {
+	if !strings.Contains(pr.Message, "it has no saved calibration") || *pr.State.Cal.Matches {
 		t.Errorf("915: %q %+v", pr.Message, pr.State.Cal)
 	}
 	// Custom: nothing saved in slot 2 yet.
@@ -197,7 +197,7 @@ func TestStockCustomSlotRoundTrip(t *testing.T) {
 		State   State  `json:"state"`
 		Message string `json:"message"`
 	}
-	if c := call(t, ts, "POST", "/api/profile", `{"id":"custom"}`, &pr); c != 200 || pr.State.Config.Stop != 950e6 || !strings.Contains(pr.Message, "recalled custom slot 2") {
+	if c := call(t, ts, "POST", "/api/profile", `{"id":"custom"}`, &pr); c != 200 || pr.State.Config.Stop != 950e6 || !strings.Contains(pr.Message, "recalled the saved CUSTOM calibration") {
 		t.Errorf("stock custom restore: %d %q", c, pr.Message)
 	}
 }

@@ -264,7 +264,7 @@ func (s *Server) hProfile(w http.ResponseWriter, r *http.Request) {
 		if err := s.recall(r.Context(), p.CalSlot); err != nil {
 			msg = "auto-recall failed: " + err.Error()
 		} else {
-			msg = fmt.Sprintf("recalled calibration slot %d", p.CalSlot)
+			msg = fmt.Sprintf("recalled the saved %s calibration", s.slotName(p.CalSlot))
 		}
 	}
 	s.publishState()
@@ -740,10 +740,10 @@ func (s *Server) hCalSave(w http.ResponseWriter, r *http.Request) {
 		rng = *s.cal.Active
 	}
 	s.settings.Slots[slot] = SlotMeta{Profile: cfg.Profile, Start: rng.Start, Stop: rng.Stop, Points: rng.Points, Saved: time.Now()}
-	rng.Source, rng.Slot = fmt.Sprintf("slot %d", slot), &slot
+	rng.Source, rng.Slot = "saved as "+s.slotNameLocked(slot), &slot
 	s.cal.Active = &rng
 	s.cal.Flow.Steps["save"] = "done"
-	s.cal.Flow.Message = fmt.Sprintf("saved to slot %d", slot)
+	s.cal.Flow.Message = "saved as " + s.slotNameLocked(slot)
 	set := s.settings
 	s.mu.Unlock()
 	if err := s.store.SaveSettings(set); err != nil {
@@ -822,7 +822,7 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !dp.Cal || dp.Stop <= dp.Start {
-			writeErr(w, 404, fmt.Errorf("no custom range saved in slot %d yet: set one in Advanced, calibrate and save", dp.Slot))
+			writeErr(w, 404, errors.New("no CUSTOM range saved yet: set one in Advanced, calibrate and save"))
 			return
 		}
 		start, stop = dp.Start, dp.Stop
@@ -831,9 +831,9 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		sl := dp.Slot
 		s.mu.Lock()
-		s.cal.Active = &CalRange{Start: start, Stop: stop, Points: points, Source: fmt.Sprintf("slot %d (device custom)", sl), Slot: &sl}
+		s.cal.Active = &CalRange{Start: start, Stop: stop, Points: points, Source: "saved as CUSTOM (device)", Slot: &sl}
 		s.mu.Unlock()
-		msg = fmt.Sprintf("device custom profile applied (%s, slot %d)", mhzRange(start, stop), sl)
+		msg = fmt.Sprintf("device CUSTOM profile applied (%s)", mhzRange(start, stop))
 	case haveMeta:
 		start, stop = meta.Start, meta.Stop
 		if meta.Points > 1 {
@@ -843,11 +843,11 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
 			if err := s.recall(r.Context(), CustomSlot); err != nil {
 				msg = "recall failed: " + err.Error()
 			} else {
-				msg = fmt.Sprintf("recalled custom slot %d (%s)", CustomSlot, mhzRange(start, stop))
+				msg = fmt.Sprintf("recalled the saved CUSTOM calibration (%s)", mhzRange(start, stop))
 			}
 		}
 	default:
-		writeErr(w, 404, fmt.Errorf("no custom range saved in slot %d yet", CustomSlot))
+		writeErr(w, 404, errors.New("no CUSTOM range saved yet"))
 		return
 	}
 	s.mu.Lock()
@@ -883,10 +883,10 @@ func (s *Server) applyDeviceProfile(ctx context.Context, p Profile) string {
 	defer s.mu.Unlock()
 	if dp.Cal {
 		sl := dp.Slot
-		s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: fmt.Sprintf("slot %d (device profile)", sl), Slot: &sl}
-		return fmt.Sprintf("device profile %s applied, calibration slot %d loaded", dp.Name, dp.Slot)
+		s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: "saved as " + s.slotNameLocked(sl) + " (device)", Slot: &sl}
+		return fmt.Sprintf("device profile %s applied, its saved calibration loaded", dp.Name)
 	}
-	return fmt.Sprintf("device profile %s applied; slot %d has no calibration yet", dp.Name, dp.Slot)
+	return fmt.Sprintf("device profile %s applied; it has no saved calibration yet", dp.Name)
 }
 
 // recall loads a slot and records its range (if EasyVNA Web saved it).
@@ -906,10 +906,10 @@ func (s *Server) recall(ctx context.Context, slot int) error {
 	defer s.mu.Unlock()
 	sl := slot
 	if m, ok := s.settings.Slots[slot]; ok {
-		s.cal.Active = &CalRange{Start: m.Start, Stop: m.Stop, Points: m.Points, Source: fmt.Sprintf("slot %d", slot), Slot: &sl}
+		s.cal.Active = &CalRange{Start: m.Start, Stop: m.Stop, Points: m.Points, Source: "saved as " + s.slotNameLocked(slot), Slot: &sl}
 	} else {
 		s.cal.Active = nil // range unknown: not saved by EasyVNA Web
 	}
-	s.cal.Flow.Message = fmt.Sprintf("recalled slot %d", slot)
+	s.cal.Flow.Message = "recalled the saved " + s.slotNameLocked(slot) + " calibration"
 	return nil
 }

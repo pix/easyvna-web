@@ -338,7 +338,7 @@ func (s *Server) device(ctx context.Context) (vna.Device, error) {
 		s.mu.Unlock()
 		if auto && hc.RecallCal(cctx, slot) == nil {
 			sl := slot
-			hostActive = &CalRange{Start: meta.Start, Stop: meta.Stop, Points: meta.Points, Source: fmt.Sprintf("slot %d", slot), Slot: &sl}
+			hostActive = &CalRange{Start: meta.Start, Stop: meta.Stop, Points: meta.Points, Source: "saved as " + s.slotName(slot), Slot: &sl}
 		}
 	}
 	st, _ := dev.CalStatus(cctx)
@@ -391,7 +391,7 @@ func (s *Server) syncDeviceProfiles(ctx context.Context, dev vna.Device) {
 			}
 			if dp.Active && dp.Cal && s.cal.Active == nil {
 				sl := dp.Slot
-				s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: fmt.Sprintf("slot %d (device profile)", sl), Slot: &sl}
+				s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: "saved as " + s.slotNameLocked(sl) + " (device)", Slot: &sl}
 			}
 		}
 	}
