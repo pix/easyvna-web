@@ -336,25 +336,34 @@ func (s *Sim) cmdProfile(a []string) string {
 		_, cal := s.slots[p.Slot]
 		return fmt.Sprintf("%s %d %d %d %d %d %d"+nl, p.Name, int64(p.Start), int64(p.Stop), p.Points, p.Slot, b(cal), b(s.activeProf == p.Name))
 	}
-	custom := func() string {
-		cs, saved := s.slots[CustomSlot]
-		return fmt.Sprintf("custom %d %d %d %d %d %d"+nl, int64(cs.start), int64(cs.stop), cs.points, CustomSlot, b(saved), b(s.activeProf == "custom"))
+	custom := func(name string) string {
+		slot := CustomSlot
+		if name == "custom2" {
+			slot = CustomSlot + 1
+		}
+		cs, saved := s.slots[slot]
+		return fmt.Sprintf("%s %d %d %d %d %d %d"+nl, name, int64(cs.start), int64(cs.stop), cs.points, slot, b(saved), b(s.activeProf == name))
 	}
 	if len(a) == 0 {
 		var out strings.Builder
 		for _, p := range FirmwareProfiles {
 			out.WriteString(line(p))
 		}
-		out.WriteString(custom())
+		out.WriteString(custom("custom"))
+		out.WriteString(custom("custom2"))
 		out.WriteString("boot survey ask=0" + nl)
 		return out.String()
 	}
-	if a[0] == "custom" {
-		if cs, ok := s.slots[CustomSlot]; ok {
+	if a[0] == "custom" || a[0] == "custom2" {
+		slot := CustomSlot
+		if a[0] == "custom2" {
+			slot = CustomSlot + 1
+		}
+		if cs, ok := s.slots[slot]; ok {
 			s.start, s.stop, s.points, s.calStatus = cs.start, cs.stop, cs.points, cs.status
 		}
-		s.activeProf = "custom"
-		return custom()
+		s.activeProf = a[0]
+		return custom(a[0])
 	}
 	if a[0] == "wide" {
 		a[0] = "survey"

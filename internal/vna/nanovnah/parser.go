@@ -422,6 +422,10 @@ func ParseProfiles(lines []string) vna.DeviceProfiles {
 			out.Custom = &p
 			continue
 		}
+		if p.Name == "custom2" {
+			out.Custom2 = &p
+			continue
+		}
 		out.Profiles = append(out.Profiles, p)
 	}
 	return out

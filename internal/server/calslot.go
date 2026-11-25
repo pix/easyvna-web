@@ -16,12 +16,15 @@ func sameRange(r CalRange, p Profile) bool {
 }
 
 // calSlotForLocked is the slot a calibration over r belongs to: the profile
-// with exactly that sweep, else CUSTOM.
+// with exactly that sweep, else CUSTOM (CUSTOM2 while on it).
 func (s *Server) calSlotForLocked(r CalRange) int {
 	for _, p := range s.profiles {
 		if sameRange(r, p) {
 			return p.CalSlot
 		}
+	}
+	if s.cfg.Profile == "custom2" {
+		return Custom2Slot
 	}
 	return CustomSlot
 }

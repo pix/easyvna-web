@@ -72,13 +72,13 @@ const WIDTH = 1360;
   await antenna('869tuned'); await page.click('#aSweep'); await wait(HW ? 2500 : 900);
   await shot('hero.png');
 
-  // 2. Survey: identify the antenna.
-  await antenna('dual'); await profile('Survey'); await calibrate(); await page.click('#aSweep'); await wait(HW ? 3000 : 900);
+  // 2. Find: identify the antenna.
+  await antenna('dual'); await profile('Find'); await calibrate(); await page.click('#aSweep'); await wait(HW ? 3000 : 900);
   await shot('survey-identify.png');
 
   // 3. Fake antenna warning (simulator only).
   if (!HW) {
-    await antenna('dummy'); await profile('Wide'); await calibrate(); await page.click('#aSweep'); await wait(900);
+    await antenna('dummy'); await profile('Find'); await calibrate(); await page.click('#aSweep'); await wait(900);
     await shot('fake-antenna-warning.png');
   }
 

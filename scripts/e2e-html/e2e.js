@@ -195,7 +195,7 @@ async function demoFlow(browser, base, label, shots) {
     }
     const cards = await page.evaluate(() => [...document.querySelectorAll('.profile .big')].map((b) => b.textContent.replace('MHz', '').trim()));
     check(`${label}: profiles 433/869/915/Find each sweep, cards in that order then Custom`,
-      cards.join() === '433,869,915,Find,Custom', cards.join());
+      cards.join() === '433,869,915,Find,Custom,Custom 2', cards.join());
   });
   await step(`${label}: sweep`, async () => {
     await sweepDone(page, () => page.locator('.profile', { hasText: '869' }).first().click());

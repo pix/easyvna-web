@@ -30,6 +30,25 @@ const (
 	Custom2Slot = 3
 )
 
+// customSlot is the slot of custom profile id ("custom" or "custom2"), ok false otherwise.
+func customSlot(id string) (slot int, ok bool) {
+	switch id {
+	case "custom":
+		return CustomSlot, true
+	case "custom2":
+		return Custom2Slot, true
+	}
+	return 0, false
+}
+
+// customName is the user-facing name of custom profile id.
+func customName(id string) string {
+	if id == "custom2" {
+		return "CUSTOM2"
+	}
+	return "CUSTOM"
+}
+
 // DefaultProfiles are the quick profiles shown at the top of the UI. They
 // match the PiX firmware v2 profile table (ranges, points and slots), and
 // the same slots are used with stock firmware so a calibration saved from

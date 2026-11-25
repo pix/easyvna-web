@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -58,5 +59,39 @@ func TestSaveSlotMatchesRange(t *testing.T) {
 	calRun(t, g)
 	if c := call(t, g.ts, "POST", "/api/cal/save", "{}", &cal); c != 200 || *cal.Active.Slot != 5 {
 		t.Errorf("869 range saved to %d (%d), want 5", *cal.Active.Slot, c)
+	}
+}
+
+// CUSTOM2 (slot 3) is a second custom range: its own card id, its own
+// slot by default, and `profile custom2` brings it back, CUSTOM untouched.
+func TestCustom2(t *testing.T) {
+	for _, pix := range []bool{true, false} {
+		g := newRig(t, "869", pix, false)
+		call(t, g.ts, "POST", "/api/config", `{"start":800000000,"stop":900000000,"points":201,"profile":"custom2"}`, nil)
+		var st State
+		call(t, g.ts, "GET", "/api/state", "", &st)
+		if st.Config.Profile != "custom2" {
+			t.Fatalf("pix %v: config profile %q, want custom2", pix, st.Config.Profile)
+		}
+		calRun(t, g)
+		var cal CalState
+		if c := call(t, g.ts, "POST", "/api/cal/save", "{}", &cal); c != 200 || *cal.Active.Slot != Custom2Slot {
+			t.Fatalf("pix %v: save %d %+v", pix, c, cal.Active)
+		}
+		call(t, g.ts, "POST", "/api/profile", `{"id":"869"}`, nil)
+		var pr struct {
+			State   State  `json:"state"`
+			Message string `json:"message"`
+		}
+		if c := call(t, g.ts, "POST", "/api/profile", `{"id":"custom2"}`, &pr); c != 200 || pr.State.Config.Profile != "custom2" ||
+			pr.State.Config.Start != 800e6 || pr.State.Config.Points != 201 || !strings.Contains(pr.Message, "CUSTOM2") {
+			t.Errorf("pix %v: custom2 back: %d %q %+v", pix, c, pr.Message, pr.State.Config)
+		}
+		if c := call(t, g.ts, "POST", "/api/profile", `{"id":"custom"}`, nil); c != 404 {
+			t.Errorf("pix %v: CUSTOM should still be empty: %d", pix, c)
+		}
+		if c := call(t, g.ts, "POST", "/api/config", `{"profile":"wide"}`, nil); c != 400 {
+			t.Errorf("pix %v: bad profile hint accepted: %d", pix, c)
+		}
 	}
 }

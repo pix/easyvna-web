@@ -179,8 +179,9 @@ type DeviceBoot struct {
 
 // DeviceProfiles is the full `profile` listing.
 type DeviceProfiles struct {
-	Profiles []DeviceProfile `json:"profiles"`         // wide, 433, 869, 915
-	Custom   *DeviceProfile  `json:"custom,omitempty"` // range stored with the custom slot
+	Profiles []DeviceProfile `json:"profiles"`          // 433, 869, 915, survey (FIND)
+	Custom   *DeviceProfile  `json:"custom,omitempty"`  // range stored with the custom slot
+	Custom2  *DeviceProfile  `json:"custom2,omitempty"` // the same for CUSTOM2 (EasyVNA firmware with two)
 	Boot     *DeviceBoot     `json:"boot,omitempty"`
 }
 

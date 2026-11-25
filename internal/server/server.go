@@ -23,7 +23,7 @@ type Opener func(ctx context.Context) (vna.Device, error)
 
 // Config is the active sweep configuration.
 type Config struct {
-	Profile   string    `json:"profile"` // profile id or "custom"
+	Profile   string    `json:"profile"` // profile id, "custom" or "custom2"
 	Start     float64   `json:"start"`
 	Stop      float64   `json:"stop"`
 	Points    int       `json:"points"`

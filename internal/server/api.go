@@ -230,8 +230,8 @@ func (s *Server) hProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
-	if req.ID == "custom" {
-		s.hCustomProfile(w, r)
+	if _, ok := customSlot(req.ID); ok {
+		s.hCustomProfile(w, r, req.ID)
 		return
 	}
 	if req.ID == "wide" { // the former Wide profile: Find covers it
@@ -324,9 +324,14 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		Points    *int     `json:"points"`
 		S21       *bool    `json:"s21"`
 		PortExtPs *float64 `json:"portExtPs"`
+		Profile   string   `json:"profile"` // "custom" / "custom2": the custom the new range is for
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, err)
+		return
+	}
+	if _, ok := customSlot(req.Profile); req.Profile != "" && !ok {
+		writeErr(w, 400, errors.New(`profile must be "custom" or "custom2"`))
 		return
 	}
 	s.mu.Lock()
@@ -361,8 +366,14 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
+	if req.Profile != "" && req.Profile != c.Profile {
+		c.Profile, rangeChanged = req.Profile, true
+	}
 	if rangeChanged {
-		c.Profile, c.Identify = "custom", false
+		if c.Profile != "custom2" { // a new range on CUSTOM2 stays CUSTOM2
+			c.Profile = "custom"
+		}
+		c.Identify = false
 		c.Bands = bandsOverlapping(c.Start, c.Stop)
 	}
 	s.cfg = c
@@ -794,13 +805,23 @@ func (s *Server) deviceHasProfileLocked(id string) bool {
 	return false
 }
 
-// hCustomProfile restores the custom range saved with the custom slot: on
-// PiX firmware via `profile custom`, otherwise from what EasyVNA Web recorded
-// when it saved that slot (then recalled if auto-recall is on).
-func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
+// hCustomProfile restores the range saved with custom profile id ("custom",
+// slot 2, or "custom2", slot 3): on EasyVNA firmware via `profile <id>`,
+// otherwise from what EasyVNA Web recorded when it saved that slot (then
+// recalled if auto-recall is on).
+func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request, id string) {
+	slot, _ := customSlot(id)
+	name := customName(id)
 	s.mu.Lock()
-	useDevice := s.devProfs != nil && s.devProfs.Custom != nil && !s.opt.ReadOnly
-	meta, haveMeta := s.settings.Slots[CustomSlot]
+	dc := (*vna.DeviceProfile)(nil)
+	if s.devProfs != nil {
+		dc = s.devProfs.Custom
+		if id == "custom2" {
+			dc = s.devProfs.Custom2
+		}
+	}
+	useDevice := dc != nil && !s.opt.ReadOnly
+	meta, haveMeta := s.settings.Slots[slot]
 	auto := s.settings.AutoRecall && !s.opt.ReadOnly
 	s.mu.Unlock()
 	var start, stop float64
@@ -812,7 +833,7 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
 		dev, err := s.device(r.Context())
 		var dp vna.DeviceProfile
 		if err == nil {
-			dp, err = dev.(vna.Profiler).ApplyProfile(r.Context(), "custom")
+			dp, err = dev.(vna.Profiler).ApplyProfile(r.Context(), id)
 		}
 		if err == nil {
 			s.refreshCal(r.Context(), dev)
@@ -825,7 +846,7 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !dp.Cal || dp.Stop <= dp.Start {
-			writeErr(w, 404, errors.New("no CUSTOM range saved yet: set one in Advanced, calibrate and save"))
+			writeErr(w, 404, fmt.Errorf("no %s range saved yet: set one, calibrate and save", name))
 			return
 		}
 		start, stop = dp.Start, dp.Stop
@@ -834,28 +855,28 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		sl := dp.Slot
 		s.mu.Lock()
-		s.cal.Active = &CalRange{Start: start, Stop: stop, Points: points, Source: "saved as CUSTOM (device)", Slot: &sl}
+		s.cal.Active = &CalRange{Start: start, Stop: stop, Points: points, Source: "saved as " + name + " (device)", Slot: &sl}
 		s.mu.Unlock()
-		msg = fmt.Sprintf("device CUSTOM profile applied (%s)", mhzRange(start, stop))
+		msg = fmt.Sprintf("device %s profile applied (%s)", name, mhzRange(start, stop))
 	case haveMeta:
 		start, stop = meta.Start, meta.Stop
 		if meta.Points > 1 {
 			points = meta.Points
 		}
 		if auto {
-			if err := s.recall(r.Context(), CustomSlot); err != nil {
+			if err := s.recall(r.Context(), slot); err != nil {
 				msg = "recall failed: " + err.Error()
 			} else {
-				msg = fmt.Sprintf("recalled the saved CUSTOM calibration (%s)", mhzRange(start, stop))
+				msg = fmt.Sprintf("recalled the saved %s calibration (%s)", name, mhzRange(start, stop))
 			}
 		}
 	default:
-		writeErr(w, 404, errors.New("no CUSTOM range saved yet"))
+		writeErr(w, 404, fmt.Errorf("no %s range saved yet", name))
 		return
 	}
 	s.mu.Lock()
 	pe, s21 := s.cfg.PortExtPs, s.cfg.S21
-	s.cfg = Config{Profile: "custom", Start: start, Stop: stop, Points: points, S21: s21, PortExtPs: pe,
+	s.cfg = Config{Profile: id, Start: start, Stop: stop, Points: points, S21: s21, PortExtPs: pe,
 		Bands: bandsOverlapping(start, stop)}
 	s.mu.Unlock()
 	s.publishState()

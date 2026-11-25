@@ -471,8 +471,14 @@ func (s *Server) reportChoicesLocked() []ReportChoice {
 			out = append(out, c)
 		}
 	}
-	if r := s.lastByProfile["custom"]; r != nil {
-		out = append(out, ReportChoice{Profile: "custom", Label: "Custom " + mhzRange(r.Config.Start, r.Config.Stop), Time: r.Time})
+	for _, id := range []string{"custom", "custom2"} {
+		if r := s.lastByProfile[id]; r != nil {
+			lbl := "Custom "
+			if id == "custom2" {
+				lbl = "Custom 2 "
+			}
+			out = append(out, ReportChoice{Profile: id, Label: lbl + mhzRange(r.Config.Start, r.Config.Stop), Time: r.Time})
+		}
 	}
 	if r := s.lastByProfile["file"]; r != nil && r.Source != nil {
 		c := ReportChoice{Profile: "file", Label: "File " + r.Source.File, Time: r.Time, File: true}
