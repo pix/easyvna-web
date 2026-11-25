@@ -3,6 +3,7 @@ package rf
 import (
 	"math"
 	"math/cmplx"
+	"strings"
 	"testing"
 )
 
@@ -89,4 +90,15 @@ func TestBandImpedanceAtReference(t *testing.T) {
 	b := s.Bands[0]
 	near(t, "R", b.ZRefR, 50, 0.5)
 	near(t, "X", b.ZRefX, 0, 0.5)
+}
+
+func TestStepWarningOffScale(t *testing.T) {
+	w := StepWarning([]Step{{Freq: 900e6, Jump: 0.086, SWRBefore: 150, SWRAfter: 400}})
+	if w == nil || !strings.Contains(w.Text, "|ΔΓ| 0.086") || strings.Contains(w.Text, ">99 to >99") {
+		t.Fatalf("off-scale step: %+v", w)
+	}
+	w = StepWarning([]Step{{Freq: 900e6, Jump: 0.086, SWRBefore: 1.5, SWRAfter: 2.1}})
+	if w == nil || !strings.Contains(w.Text, "SWR jumps from 1.50 to 2.10") {
+		t.Fatalf("in-scale step: %+v", w)
+	}
 }

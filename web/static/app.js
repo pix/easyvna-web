@@ -271,7 +271,10 @@ async function customPanel() {
   if (!k) return;
   await run(async () => {
     if (k === 'use') { await selectProfile('custom'); return; }
-    if (k === 'change') { if (!(await askCustomRange({ change: true }))) return; }
+    if (k === 'change') {
+      if (!(await askCustomRange({ change: true }))) return;
+      if (!S.state.continuous && S.state.connected) await api('POST', 'api/sweep');   // results of the new range, not the old one
+    }
     else await selectProfile('custom');
     const c = S.state.config;
     S.customOk = `${c.start}/${c.stop}/${c.points}`;          // range just confirmed: OPEN does not ask again

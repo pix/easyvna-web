@@ -96,8 +96,17 @@ func StepWarning(steps []Step) *Warning {
 		}
 	}
 	return &Warning{Code: "step", Level: "info", Title: "Step in the trace at " + where,
-		Text: fmt.Sprintf("SWR jumps from %s to %s between two points: %s. In harmonic mode the H4 really generates a third or a fifth of the frequency, and the antenna reflects that part too, unlike the calibration load: this most likely leaves the step, which a calibration cannot remove. It is an instrument effect, not the antenna; compare values across it with care. The resonance search ignores it. If the step also shows with the 50 Ω load connected, the calibration is stale: recalibrate this range.",
-			swrStr(s.SWRBefore), swrStr(s.SWRAfter), why)}
+		Text: fmt.Sprintf("%s between two points: %s. In harmonic mode the H4 really generates a third or a fifth of the frequency, and the antenna reflects that part too, unlike the calibration load: this most likely leaves the step, which a calibration cannot remove. It is an instrument effect, not the antenna; compare values across it with care. The resonance search ignores it. If the step also shows with the 50 Ω load connected, the calibration is stale: recalibrate this range.",
+			stepJumpStr(s), why)}
+}
+
+// stepJumpStr describes a jump: by its SWR on both sides, or by |ΔΓ| when the
+// SWR is off scale on both (">99 to >99" says nothing).
+func stepJumpStr(s Step) string {
+	if s.SWRBefore >= 99 && s.SWRAfter >= 99 {
+		return fmt.Sprintf("The reflection jumps by |ΔΓ| %.3f (SWR above 99 on both sides)", s.Jump)
+	}
+	return fmt.Sprintf("SWR jumps from %s to %s", swrStr(s.SWRBefore), swrStr(s.SWRAfter))
 }
 
 func swrStr(v float64) string {
