@@ -23,7 +23,12 @@ import (
 
 // testBatch is an 869 batch with the profile's grid.
 func testBatch() *Batch {
-	p := DefaultProfiles()[3]
+	var p Profile
+	for _, q := range DefaultProfiles() {
+		if q.ID == "869" {
+			p = q
+		}
+	}
 	b := &Batch{ID: "t1", Name: "869 whip lot A", Profile: p.ID, Label: "869 MHz profile", Start: p.Start, Stop: p.Stop,
 		Points: p.Points, Bands: p.Bands, Target: p.Bands[0].Reference(), NextID: 1, Antennas: []BatchAntenna{}}
 	b.Freq = make([]float64, b.Points)
@@ -385,7 +390,7 @@ func TestBatchAPI(t *testing.T) {
 	ts, s, bench := newBenchServer(t, "lot869")
 	var errOut map[string]string
 	// Wide cannot hold a batch.
-	call(t, ts, "POST", "/api/profile", `{"id":"wide"}`, nil)
+	call(t, ts, "POST", "/api/profile", `{"id":"survey"}`, nil)
 	if c := call(t, ts, "POST", "/api/batches", `{"name":"x"}`, &errOut); c != 400 || !strings.Contains(errOut["error"], "band profile") {
 		t.Fatalf("%d %v", c, errOut)
 	}

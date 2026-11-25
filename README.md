@@ -27,7 +27,7 @@ NanoVNA needed: <https://pix.github.io/easyvna-web/?demo>)
 ## Why EasyVNA Web
 
 - **One-click LoRa band profiles.** Tap *433*, *869* or *915* for a sweep
-  around the band. *Wide* and *Survey* identify an unknown antenna.
+  around the band. *Find* identifies an unknown antenna.
 - **Verdict at a glance.** Each band gets PASS/OK/FAIL from its worst in-band
   SWR, against the band SWR limit you choose (2:1 by default, as on most
   antenna datasheets). You also see the resonance and its offset, the margin
@@ -215,11 +215,10 @@ and plug in again.
 
 Tap **433**, **869** or **915**. Each tap runs one sweep around that band
 (**LIVE** keeps sweeping). The band is shaded on the plot. To find out what
-an unknown antenna is, use **Wide** (300–1000 MHz) or **Survey**
-(50–1500 MHz): every resonance is listed, with its nearest LoRa band and a
-trim hint.
+an unknown antenna is, use **Find** (50–1500 MHz): every resonance is
+listed, with its nearest LoRa band and a trim hint.
 
-![Survey: every resonance with its nearest LoRa band](doc/screenshots/survey-identify.png)
+![Find: every resonance with its nearest LoRa band](doc/screenshots/survey-identify.png)
 
 ### 2. Calibrate if the strip asks for it
 
@@ -254,7 +253,7 @@ uses (*Acceptance: band SWR < 2.0, resonance Auto ± 18.12 MHz · margin used
 as a dashed overlay with Δf / ΔSWR against it, which also makes a quick
 detuning test: free air, then in your hand or the enclosure. A **per band**
 line says what the change did in every band in view, e.g. *433: +3.1 MHz ·
-869: +12.4 MHz, SWR 1.8→1.3* (in Wide and Survey also for every resonance
+869: +12.4 MHz, SWR 1.8→1.3* (in Find also for every resonance
 dip); TUNE, the sheet and the report show it too. Automatic
 warnings catch *no antenna*, *bad calibration*, *lossy "fake"* antennas, a
 *noisy measurement* (a loose connector or a damaged cable: the trace
@@ -618,13 +617,13 @@ WinUSB driver for DFU mode; macOS needs nothing: see
 
 | | |
 |---|---|
-| **Profiles** | Wide 300–1000, Survey 50–1500, 433, 869 (plus the 869.4–869.65 sub-band), 915 MHz, and a custom range |
+| **Profiles** | 433, 869 (plus the 869.4–869.65 sub-band), 915 MHz, Find 50–1500 (which antenna?), and a custom range |
 | **Verdict** | PASS / OK / FAIL per band, with worst/best SWR, return loss, mismatch loss, resonance offset, SWR < 2 bandwidth and Q. Band edges are interpolated |
 | **Identify** | every resonance with SWR, R+jX, bandwidth and Q, the nearest LoRa band, and higher-order modes flagged |
 | **Calibration** | one-tap OPEN/SHORT/LOAD/DONE/SAVE per profile, with slot tracking, auto-recall, and a warning when the calibration does not fit the sweep |
 | **TUNE** | live narrow sweep, SHORTEN/LENGTHEN, SWR at the target, optional audio tone |
 | **Trim calculator** | learns MHz/mm from each cut, cautious first cut (60 %) until it has, "do not cut" when too short, per-antenna logs with undo; the next cut is on the report and the sheet |
-| **REF** | one-tap reference trace, Δf / ΔSWR, detuning test, per-band effect of a change (resonance shift and SWR before → after for 433 / 869 / 915 and each dip of a Wide / Survey sweep) in the main view, TUNE, sheet and report |
+| **REF** | one-tap reference trace, Δf / ΔSWR, detuning test, per-band effect of a change (resonance shift and SWR before → after for 433 / 869 / 915 and each dip of a Find sweep) in the main view, TUNE, sheet and report |
 | **HOLD** | stable-positions envelope with motion rejection and resonance spread |
 | **AVG** | averaging over ×1 / 2 / 4 / 8 / 16 sweeps |
 | **Acceptance** | band SWR limit (1.5 / 2.0 / 2.5 / custom, per profile or default) driving PASS / OK / FAIL everywhere; resonance tolerance Auto (from the antenna's own SWR margin), ± 0.15 / 0.5 / 1 % or custom; printed on every sheet |
@@ -673,12 +672,14 @@ either side is found by the other:
 
 | profile | range (MHz) | points | slot |
 |---|---|---|---|
-| survey | 50–1500 | 401 | 1 |
-| wide | 300–1000 | 401 | 3 |
 | 433 | 388.92–478.92 | 401 | 4 |
 | 869 | 779–959 | 401 | 5 |
 | 915 | 825–1005 | 401 | 6 |
+| Find (`survey`) | 50–1500 | 401 | 1 |
 | custom | as saved | as saved | 2 |
+| custom2 (firmware) | as saved | as saved | 3 |
+
+Wide (300–1000 MHz) is gone: Find covers it (`wide` still selects Find).
 
 **Bundled firmware.** EasyVNA Web carries a copy of the latest EasyVNA
 firmware release for the NanoVNA-H4 (currently `EasyVNA-H4-v0.1.1.bin`, in

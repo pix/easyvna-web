@@ -106,7 +106,7 @@ func (s *Server) hBatchCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.Identify || len(cfg.Bands) == 0 {
 		s.mu.Unlock()
-		writeErr(w, 400, errors.New("a batch needs a band profile: tap 433, 869 or 915 first (Wide and Survey only identify antennas)"))
+		writeErr(w, 400, errors.New("a batch needs a band profile: tap 433, 869 or 915 first (Find only identifies antennas)"))
 		return
 	}
 	b.Profile, b.Start, b.Stop, b.Points, b.Bands = cfg.Profile, cfg.Start, cfg.Stop, cfg.Points, append(b.Bands, cfg.Bands...)

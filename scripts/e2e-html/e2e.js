@@ -188,12 +188,14 @@ async function demoFlow(browser, base, label, shots) {
     (await page.$('#hostOffline') !== null) === !base.startsWith('file:'));
 
   await step(`${label}: profiles`, async () => {
-    for (const [lbl, id] of [['433', '433'], ['869', '869'], ['915', '915'], ['Survey', 'survey'], ['Wide', 'wide']]) {
+    for (const [lbl, id] of [['433', '433'], ['869', '869'], ['915', '915'], ['Find', 'survey']]) {
       await sweepDone(page, () => page.locator('.profile', { hasText: lbl }).first().click());
       const r = await page.evaluate(() => ({ p: S.res.config.profile, n: S.res.freq.length }));
       if (r.p !== id || r.n < 101) throw new Error(`${lbl}: got ${r.p} with ${r.n} points`);
     }
-    check(`${label}: profiles 433/869/915/Survey/Wide each sweep`, true);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.profile .big')].map((b) => b.textContent.replace('MHz', '').trim()));
+    check(`${label}: profiles 433/869/915/Find each sweep, cards in that order then Custom`,
+      cards.join() === '433,869,915,Find,Custom', cards.join());
   });
   await step(`${label}: sweep`, async () => {
     await sweepDone(page, () => page.locator('.profile', { hasText: '869' }).first().click());

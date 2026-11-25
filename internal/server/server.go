@@ -232,7 +232,11 @@ func New(opt Options) *Server {
 			s.profiles[i].CalSlot = v
 		}
 	}
-	s.applyProfileLocked(s.profiles[0])
+	if p, ok := s.profile("survey"); ok { // start on Find: what is connected?
+		s.applyProfileLocked(p)
+	} else {
+		s.applyProfileLocked(s.profiles[0])
+	}
 	s.cfg.Avg = 1
 	s.cal.Flow = CalFlow{Steps: map[string]string{}}
 	s.lastByProfile = map[string]*Result{}
@@ -384,7 +388,7 @@ func (s *Server) syncDeviceProfiles(ctx context.Context, dev vna.Device) {
 			}
 			p.Sub = mhzRange(dp.Start, dp.Stop)
 			if p.Identify {
-				p.Sub += " · identify"
+				p.Sub += " · which antenna?"
 			}
 			if s.cfg.Profile == p.ID {
 				s.cfg.Start, s.cfg.Stop, s.cfg.Points = p.Start, p.Stop, p.Points

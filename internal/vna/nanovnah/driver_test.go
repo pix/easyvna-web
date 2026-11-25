@@ -292,8 +292,8 @@ func TestDeviceProfilesOverSimulator(t *testing.T) {
 	}
 	ctx := context.Background()
 	dp, err := d.Profiles(ctx)
-	if err != nil || len(dp.Profiles) != 4 || dp.Profiles[2].Name != "869" || dp.Profiles[2].Slot != 5 ||
-		!dp.Profiles[0].Cal || dp.Custom == nil || dp.Custom.Cal || dp.Boot == nil {
+	if err != nil || len(dp.Profiles) != 4 || dp.Profiles[1].Name != "869" || dp.Profiles[1].Slot != 5 ||
+		dp.Profiles[3].Name != "survey" || !dp.Profiles[3].Cal || dp.Profiles[0].Cal || dp.Custom == nil || dp.Custom.Cal || dp.Boot == nil {
 		t.Fatalf("%+v %v", dp, err)
 	}
 	p, err := d.ApplyProfile(ctx, "433")

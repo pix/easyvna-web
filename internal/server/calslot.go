@@ -59,7 +59,7 @@ func (s *Server) endTuneForCalLocked() bool {
 }
 
 // slotNameLocked names a calibration slot for the user: the profile that
-// owns it ("869", "Wide"), "CUSTOM", or "slot N" for a free one.
+// owns it ("869", "Find"), "CUSTOM", "CUSTOM2", or "slot N" for a free one.
 func (s *Server) slotNameLocked(n int) string {
 	for _, p := range s.profiles {
 		if p.CalSlot == n {
@@ -68,6 +68,9 @@ func (s *Server) slotNameLocked(n int) string {
 	}
 	if n == CustomSlot {
 		return "CUSTOM"
+	}
+	if n == Custom2Slot {
+		return "CUSTOM2"
 	}
 	return fmt.Sprintf("slot %d", n)
 }

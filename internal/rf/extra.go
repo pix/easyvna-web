@@ -72,7 +72,9 @@ func Detect(freq []float64, d Derived) []Warning {
 			Text: "|Γ| ≈ 1 everywhere: open or shorted cable, nothing connected, or a broken connector."})
 	}
 	span := freq[n-1] - freq[0]
-	if gMed <= 1.04 && span > 0 {
+	// Nothing connected already explains a |Γ| at 1 (slightly over it here and there): no second
+	// "calibration does not match" warning for an open or shorted cable.
+	if gMed <= 1.04 && gLow <= 0.9 && span > 0 {
 		if lo, hi, k := overUnityRun(freq, d); k >= calOverPoints && 100*(hi-lo)/span >= calOverSpanPct {
 			out = append(out, Warning{Code: "calmismatch", Level: "bad", Title: "Calibration does not match this setup",
 				Text: fmt.Sprintf("|Γ| is above 1 from %.1f to %.1f MHz, which an antenna cannot do: the calibration was made with another cable or adapter, for another range, or is stale. Recalibrate at the end of the cable you measure with.", lo/1e6, hi/1e6)})

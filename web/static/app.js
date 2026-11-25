@@ -191,7 +191,7 @@ async function selectProfile(id) {
 // The name of a calibration slot: the profile that owns it, CUSTOM, or "slot N" (free)
 function slotName(st, n) {
   const p = st.profiles.find((q) => q.calSlot === n);
-  return p ? p.label : n === CUSTOM_SLOT ? 'CUSTOM' : 'slot ' + n;
+  return p ? p.label : n === CUSTOM_SLOT ? 'CUSTOM' : n === CUSTOM_SLOT + 1 ? 'CUSTOM2' : 'slot ' + n;
 }
 function calSlotFor(st) {
   const c = st.config;
@@ -734,8 +734,8 @@ function effectLine(d) {
 }
 function edgeHint(r) {
   const sm = r.summary, n = r.freq.length;
-  if (sm.minSWRIndex === 0) return `Lowest SWR is at the low edge (${mhz(r.freq[0], 1)} MHz): the resonance is below this range. Try Wide or Survey.`;
-  if (sm.minSWRIndex === n - 1) return `Lowest SWR is at the high edge (${mhz(r.freq[n - 1], 1)} MHz): the resonance is above this range. Try Wide or Survey.`;
+  if (sm.minSWRIndex === 0) return `Lowest SWR is at the low edge (${mhz(r.freq[0], 1)} MHz): the resonance is below this range. Try Find.`;
+  if (sm.minSWRIndex === n - 1) return `Lowest SWR is at the high edge (${mhz(r.freq[n - 1], 1)} MHz): the resonance is above this range. Try Find.`;
   return 'No clear resonance dip in this sweep.';
 }
 function bandCard(r, b, primary) {
@@ -1855,7 +1855,7 @@ async function renderBatchHome() {
       You see whether each one covers the band at the SWR limit of the acceptance setting and with how much margin (with the trim that would centre it), and how consistent the lot is: mean offset, spread, outliers.</div>
     ${list.length ? `<div class="bwrap"><table class="bants blist"><thead><tr><th>Batch</th><th>Profile</th><th class="num">Antennas</th><th class="num">OK</th><th>Lot</th><th>Updated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
     <h3 style="margin:10px 0 0">New batch on the ${okProf ? esc(p.label + ' MHz profile') : 'current profile'}</h3>
-    ${okProf ? '' : '<div class="wbanner warn"><span class="wi">!</span><div><b>Pick a band profile first</b>Tap 433, 869 or 915: a batch is measured on one band profile (Wide and Survey only identify antennas).</div></div>'}
+    ${okProf ? '' : '<div class="wbanner warn"><span class="wi">!</span><div><b>Pick a band profile first</b>Tap 433, 869 or 915: a batch is measured on one band profile (Find only identifies antennas).</div></div>'}
     <div class="bnew">
       <label class="wide">Batch name *<input id="bnName" maxlength="80" value="${esc(def)}" placeholder="e.g. 869 whip lot A"></label>
       <label>Element length (mm, optional)<input id="bnLen" type="number" min="0" step="0.1" placeholder="for trim advice in mm"></label>

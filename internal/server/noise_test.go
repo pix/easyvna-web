@@ -48,7 +48,7 @@ func TestNoNoiseFalsePositivesOnSimulator(t *testing.T) {
 		ts := noiseRig(t, ant, 0)
 		for _, cal := range []string{"on", "off"} {
 			call(t, ts, "POST", "/api/cal/step/"+cal, "{}", nil)
-			for _, p := range []string{"wide", "survey", "433", "869", "915"} {
+			for _, p := range []string{"survey", "433", "869", "915"} {
 				call(t, ts, "POST", "/api/profile", `{"id":"`+p+`"}`, nil)
 				for i := 0; i < 3; i++ {
 					var r Result

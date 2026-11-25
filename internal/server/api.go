@@ -234,6 +234,9 @@ func (s *Server) hProfile(w http.ResponseWriter, r *http.Request) {
 		s.hCustomProfile(w, r)
 		return
 	}
+	if req.ID == "wide" { // the former Wide profile: Find covers it
+		req.ID = "survey"
+	}
 	s.mu.Lock()
 	p, ok := s.profile(req.ID)
 	if !ok {
@@ -881,12 +884,16 @@ func (s *Server) applyDeviceProfile(ctx context.Context, p Profile) string {
 	s.syncDeviceProfiles(ctx, dev)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	name := dp.Name // the name shown on the cards (Find for the firmware "survey")
+	if p, ok := s.profile(dp.Name); ok {
+		name = p.Label
+	}
 	if dp.Cal {
 		sl := dp.Slot
 		s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: "saved as " + s.slotNameLocked(sl) + " (device)", Slot: &sl}
-		return fmt.Sprintf("device profile %s applied, its saved calibration loaded", dp.Name)
+		return fmt.Sprintf("device profile %s applied, its saved calibration loaded", name)
 	}
-	return fmt.Sprintf("device profile %s applied; it has no saved calibration yet", dp.Name)
+	return fmt.Sprintf("device profile %s applied; it has no saved calibration yet", name)
 }
 
 // recall loads a slot and records its range (if EasyVNA Web saved it).

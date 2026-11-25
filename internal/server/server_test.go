@@ -65,8 +65,8 @@ func TestSweepProfilesAndAnalysis(t *testing.T) {
 	if c := call(t, ts, "POST", "/api/sweep", "", &res); c != 200 {
 		t.Fatalf("sweep: %d", c)
 	}
-	if res.Config.Profile != "wide" || len(res.Freq) != 401 || len(res.Summary.Dips) != 2 {
-		t.Fatalf("wide sweep: profile %s, %d points, dips %+v", res.Config.Profile, len(res.Freq), res.Summary.Dips)
+	if res.Config.Profile != "survey" || len(res.Freq) != 401 || len(res.Summary.Dips) != 2 {
+		t.Fatalf("find sweep: profile %s, %d points, dips %+v", res.Config.Profile, len(res.Freq), res.Summary.Dips)
 	}
 	if res.Summary.Dips[1].HarmonicN != 2 {
 		t.Errorf("mock 2nd mode not flagged: %+v", res.Summary.Dips[1])
@@ -150,11 +150,11 @@ func TestDeviceProfilesDriveCalibration(t *testing.T) {
 		State   State  `json:"state"`
 		Message string `json:"message"`
 	}
-	call(t, ts, "POST", "/api/profile", `{"id":"wide"}`, &pr)
-	if !strings.Contains(pr.Message, "device profile wide applied, its saved calibration loaded") {
+	call(t, ts, "POST", "/api/profile", `{"id":"survey"}`, &pr)
+	if !strings.Contains(pr.Message, "device profile Find applied, its saved calibration loaded") {
 		t.Errorf("message %q", pr.Message)
 	}
-	if pr.State.Cal.Active == nil || *pr.State.Cal.Active.Slot != 3 || pr.State.Cal.Matches == nil || !*pr.State.Cal.Matches {
+	if pr.State.Cal.Active == nil || *pr.State.Cal.Active.Slot != 1 || pr.State.Cal.Matches == nil || !*pr.State.Cal.Matches {
 		t.Errorf("active cal: %+v", pr.State.Cal)
 	}
 	call(t, ts, "POST", "/api/profile", `{"id":"915"}`, &pr)
@@ -174,7 +174,7 @@ func TestDeviceProfilesDriveCalibration(t *testing.T) {
 	if call(t, ts, "POST", "/api/cal/save", "{}", &cal); cal.Active == nil || *cal.Active.Slot != 2 {
 		t.Fatalf("custom save slot: %+v", cal.Active)
 	}
-	call(t, ts, "POST", "/api/profile", `{"id":"wide"}`, nil)
+	call(t, ts, "POST", "/api/profile", `{"id":"survey"}`, nil)
 	if c := call(t, ts, "POST", "/api/profile", `{"id":"custom"}`, &pr); c != 200 || pr.State.Config.Start != 850e6 ||
 		pr.State.Config.Points != 201 || pr.State.Config.Profile != "custom" || !*pr.State.Cal.Matches {
 		t.Errorf("custom restore: %d %q %+v", c, pr.Message, pr.State.Config)
@@ -192,7 +192,7 @@ func TestStockCustomSlotRoundTrip(t *testing.T) {
 	if cal.Active == nil || *cal.Active.Slot != CustomSlot {
 		t.Fatalf("stock custom save: %+v", cal.Active)
 	}
-	call(t, ts, "POST", "/api/profile", `{"id":"wide"}`, nil)
+	call(t, ts, "POST", "/api/profile", `{"id":"survey"}`, nil)
 	var pr struct {
 		State   State  `json:"state"`
 		Message string `json:"message"`

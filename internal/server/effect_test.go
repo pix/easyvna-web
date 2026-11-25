@@ -42,7 +42,7 @@ func TestPerBandEffect(t *testing.T) {
 	call(t, g.ts, "POST", "/api/tune", `{"on":false}`, nil)
 	// Identify sweeps list the dips.
 	call(t, g.ts, "POST", "/api/mock/antenna", `{"name":"dual"}`, nil)
-	call(t, g.ts, "POST", "/api/profile", `{"id":"wide"}`, nil)
+	call(t, g.ts, "POST", "/api/profile", `{"id":"survey"}`, nil)
 	call(t, g.ts, "POST", "/api/sweep", "", nil)
 	call(t, g.ts, "POST", "/api/ref", "", nil)
 	g.s.opt.MockCut(2)

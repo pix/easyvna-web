@@ -41,13 +41,14 @@ type SimProfile struct {
 	Slot        int
 }
 
-// FirmwareProfiles mirror the PiX NanoVNA-H4 firmware v2 profile table.
-// Slots 0 and 1 are left for the user (stock firmware loads slot 0 at boot).
+// FirmwareProfiles mirror the EasyVNA NanoVNA-H4 firmware profile table: 433, 869,
+// 915, FIND (shell name "survey"); slot 0 is free, 2 / 3 hold CUSTOM / CUSTOM2.
+// "wide" (the former WIDE profile) selects FIND, as on the firmware.
 var FirmwareProfiles = []SimProfile{
-	{"wide", 300e6, 1000e6, 401, 3},
 	{"433", 388.92e6, 478.92e6, 401, 4},
 	{"869", 779e6, 959e6, 401, 5},
 	{"915", 825e6, 1005e6, 401, 6},
+	{"survey", 50e6, 1500e6, 401, 1},
 }
 
 // CustomSlot holds the custom profile; its range is whatever was saved there.
@@ -127,8 +128,8 @@ func New(opt Options) *Sim {
 		opt: opt, rng: rand.New(rand.NewPCG(opt.Seed, 1)), t0: time.Now(),
 		start: 50e3, stop: 900e6, points: opt.MaxPoints,
 		calStatus: full, slots: map[int]slotData{
-			0: {full, 50e3, 900e6, opt.MaxPoints},   // user's power-on calibration
-			3: {full, 300e6, 1000e6, opt.MaxPoints}, // wide profile already calibrated
+			0: {full, 50e3, 900e6, opt.MaxPoints},  // user's power-on calibration
+			1: {full, 50e6, 1500e6, opt.MaxPoints}, // Find (survey) profile already calibrated
 		},
 	}
 	s.cond = sync.NewCond(&s.mu)
@@ -345,7 +346,7 @@ func (s *Sim) cmdProfile(a []string) string {
 			out.WriteString(line(p))
 		}
 		out.WriteString(custom())
-		out.WriteString("boot wide ask=0" + nl)
+		out.WriteString("boot survey ask=0" + nl)
 		return out.String()
 	}
 	if a[0] == "custom" {
@@ -354,6 +355,9 @@ func (s *Sim) cmdProfile(a []string) string {
 		}
 		s.activeProf = "custom"
 		return custom()
+	}
+	if a[0] == "wide" {
+		a[0] = "survey"
 	}
 	for _, p := range FirmwareProfiles {
 		if p.Name == a[0] {
@@ -364,7 +368,7 @@ func (s *Sim) cmdProfile(a []string) string {
 			return line(p)
 		}
 	}
-	return "usage: profile [wide|433|869|915|custom]" + nl
+	return "usage: profile [433|869|915|survey|custom|custom2]" + nl
 }
 
 func (s *Sim) version() string {
