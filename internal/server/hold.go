@@ -2,10 +2,10 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -122,27 +122,34 @@ func (s *Server) hHold(w http.ResponseWriter, r *http.Request) {
 	case req.N != nil:
 		if *req.N < 2 || *req.N > 10 {
 			s.mu.Unlock()
-			writeErr(w, 400, errors.New("N must be 2..10"))
+			writeErr(w, 400, errors.New(i18n.T("N must be 2..10")))
 			return
 		}
 		hs.cfg.N = *req.N
-		msg = fmt.Sprintf("a position needs %d steady sweeps", *req.N)
+		msg = i18n.T("a position needs %d steady sweeps", *req.N)
 	case req.Sensitivity != nil:
 		th, ok := rf.HoldSensitivity[*req.Sensitivity]
 		if !ok {
 			s.mu.Unlock()
-			writeErr(w, 400, errors.New("sensitivity must be low, normal or high"))
+			writeErr(w, 400, errors.New(i18n.T("sensitivity must be low, normal or high")))
 			return
 		}
 		hs.cfg.Threshold, hs.sensitivity = th, *req.Sensitivity
-		msg = "motion sensitivity " + *req.Sensitivity
+		switch *req.Sensitivity {
+		case "low":
+			msg = i18n.T("motion sensitivity low")
+		case "high":
+			msg = i18n.T("motion sensitivity high")
+		default:
+			msg = i18n.T("motion sensitivity normal")
+		}
 	case req.Clear:
 		saveUndo()
 		if hs.h != nil {
 			hs.h.Positions = nil
 		}
 		hs.version++
-		msg = "positions cleared"
+		msg = i18n.T("positions cleared")
 	case req.Remove > 0:
 		if hs.h == nil {
 			break
@@ -150,30 +157,30 @@ func (s *Server) hHold(w http.ResponseWriter, r *http.Request) {
 		saveUndo()
 		if !hs.h.Remove(req.Remove) {
 			s.mu.Unlock()
-			writeErr(w, 404, fmt.Errorf("no position %d", req.Remove))
+			writeErr(w, 404, errors.New(i18n.T("no position %d", req.Remove)))
 			return
 		}
 		hs.version++
-		msg = fmt.Sprintf("position %d removed", req.Remove)
+		msg = i18n.T("position %d removed", req.Remove)
 	case req.Undo:
 		if !hs.undoOK || hs.h == nil {
 			s.mu.Unlock()
-			writeErr(w, 409, errors.New("nothing to undo"))
+			writeErr(w, 409, errors.New(i18n.T("nothing to undo")))
 			return
 		}
 		cur := hs.h.Positions
 		hs.h.Positions, hs.undo = hs.undo, cur
 		hs.version++
-		msg = "positions restored"
+		msg = i18n.T("positions restored")
 	case req.On != nil:
 		hs.on = *req.On
 		if hs.on {
 			hs.h = rf.NewHolder(hs.cfg, rf.Band{}, 0)
 			hs.undoOK = false
 			hs.version++
-			msg = "HOLD on: keep the antenna still in each position"
+			msg = i18n.T("HOLD on: keep the antenna still in each position")
 		} else {
-			msg = "HOLD off"
+			msg = i18n.T("HOLD off")
 		}
 	}
 	s.mu.Unlock()

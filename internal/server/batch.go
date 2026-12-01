@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -94,7 +95,7 @@ var batchIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,48}$`)
 
 func batchPath(id string) (string, error) {
 	if !batchIDRe.MatchString(id) {
-		return "", errors.New("bad batch id")
+		return "", errors.New(i18n.T("bad batch id"))
 	}
 	return "batches/" + id + ".json", nil
 }
@@ -107,7 +108,7 @@ func newBatchID(t time.Time) string {
 func (b *Batch) clean() error {
 	b.Name = strings.TrimSpace(b.Name)
 	if b.Name == "" || len(b.Name) > 80 {
-		return errors.New("give the batch a name (1-80 characters)")
+		return errors.New(i18n.T("give the batch a name (1-80 characters)"))
 	}
 	b.Notes = strings.TrimSpace(b.Notes)
 	if len(b.Notes) > 2000 {
@@ -115,7 +116,7 @@ func (b *Batch) clean() error {
 	}
 	b.Trim = strings.TrimSpace(b.Trim)
 	if b.LengthMm < 0 || b.LengthMm > 1e5 || math.IsNaN(b.LengthMm) {
-		return errors.New("length must be between 0 and 100000 mm")
+		return errors.New(i18n.T("length must be between 0 and 100000 mm"))
 	}
 	link, err := CleanLink(b.Link)
 	if err != nil {
@@ -150,7 +151,7 @@ func (st *Store) LoadBatch(id string) (*Batch, error) {
 	}
 	var b Batch
 	if err := json.Unmarshal(data, &b); err != nil {
-		return nil, fmt.Errorf("batch %s: %w", id, err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("batch %s", id), err)
 	}
 	if b.Antennas == nil {
 		b.Antennas = []BatchAntenna{}
@@ -253,7 +254,7 @@ func antennaMetrics(b *Batch, s11 [][2]float64, slope trimSlope, acc rf.Acceptan
 	r := buildResult(b.Freq, toComplex(s11), nil, cfg, time.Time{}, 0)
 	m := AntennaMetrics{Outliers: []string{}, Verdict: "n/a"}
 	if len(b.Freq) < 3 {
-		m.Tuning = Tuning{Status: "none", Text: "✗ no data"}
+		m.Tuning = Tuning{Status: "none", Text: i18n.T("✗ no data")}
 		return m, r
 	}
 	win := acc.Resolve(b.Target, nil)
@@ -299,10 +300,10 @@ func tuningOf(b *Batch, m AntennaMetrics, slope trimSlope, acc rf.Acceptance) Tu
 	if !auto {
 		tol = win.Hz
 	}
-	limit := fmt.Sprintf("SWR < %.1f", acc.Limit())
+	limit := i18n.T("SWR < %.1f", acc.Limit())
 	t := Tuning{}
 	if !m.Found {
-		t.Status, t.Text, t.Detail = "none", "✗ no resonance", "No resonance near the target in this sweep."
+		t.Status, t.Text, t.Detail = "none", i18n.T("✗ no resonance"), i18n.T("No resonance near the target in this sweep.")
 		return t
 	}
 	t.ScalePct = 100 * (m.ResFreq/b.Target - 1) // f ∝ 1/L: a resonance 1 % low needs a 1 % shorter element
@@ -324,48 +325,49 @@ func tuningOf(b *Batch, m AntennaMetrics, slope trimSlope, acc rf.Acceptance) Tu
 		t.Cautious = t.Method == "ratio"
 		t.FirstCutMm, _ = rf.CutAdvice(full, t.Cautious)
 	}
-	where := fmt.Sprintf("resonance %s MHz, %s MHz (%s %%) from %s MHz", mhzF(m.ResFreq), signed2(m.Offset/1e6), signed2(m.OffsetPct), mhzF(b.Target))
+	where := i18n.T("resonance %s MHz, %s MHz (%s %%) from %s MHz", mhzF(m.ResFreq), signed2(m.Offset/1e6), signed2(m.OffsetPct), mhzF(b.Target))
 	move := func() string {
-		dir := "shorten"
-		if m.Offset > 0 {
-			dir = "lengthen"
+		switch {
+		case t.Method == "pct" && m.Offset > 0:
+			return i18n.T("lengthen ≈%.1f %%", math.Abs(t.ScalePct))
+		case t.Method == "pct":
+			return i18n.T("shorten ≈%.1f %%", math.Abs(t.ScalePct))
+		case m.Offset > 0:
+			return i18n.T("lengthen %.1f mm", math.Abs(t.CutMm))
 		}
-		if t.Method == "pct" {
-			return fmt.Sprintf("%s ≈%.1f %%", dir, math.Abs(t.ScalePct))
-		}
-		return fmt.Sprintf("%s %.1f mm", dir, math.Abs(t.CutMm))
+		return i18n.T("shorten %.1f mm", math.Abs(t.CutMm))
 	}
 	poor := !m.Margin.OK || m.Margin.RoomDown+m.Margin.RoomUp < 0
 	switch {
 	case m.Verdict == "bad" && (math.Abs(m.Offset) <= tol || (auto && poor)):
-		t.Status, t.Text = "bad", "✗ poor match"
-		t.Detail = fmt.Sprintf("The band is not covered at %s (worst %s) and moving the resonance would not fix it (%s): the match itself is poor, not the length.", limit, swrF(m.WorstSWR), where)
+		t.Status, t.Text = "bad", i18n.T("✗ poor match")
+		t.Detail = i18n.T("The band is not covered at %s (worst %s) and moving the resonance would not fix it (%s): the match itself is poor, not the length.", limit, swrF(m.WorstSWR), where)
 	case m.Verdict == "bad":
-		t.Status, t.Text = "bad", "✗ out of band"
-		t.Detail = fmt.Sprintf("The band is not covered at %s (worst %s); %s: %s.", limit, swrF(m.WorstSWR), where, move())
+		t.Status, t.Text = "bad", i18n.T("✗ out of band")
+		t.Detail = i18n.T("The band is not covered at %s (worst %s); %s: %s.", limit, swrF(m.WorstSWR), where, move())
 	case math.Abs(m.Offset) <= tol:
-		t.Status, t.Text = "tuned", "✓ tuned"
-		t.Detail = fmt.Sprintf("On target: %s, within ±%.2f MHz.", where, tol/1e6)
+		t.Status, t.Text = "tuned", i18n.T("✓ tuned")
+		t.Detail = i18n.T("On target: %s, within ±%.2f MHz.", where, tol/1e6)
 		if auto && m.Margin.OK {
-			t.Detail += fmt.Sprintf(" The band is covered at %s (worst %s, %.0f %% of the margin used).", limit, swrF(m.WorstSWR), m.Margin.UsedPct)
+			t.Detail += i18n.T(" The band is covered at %s (worst %s, %.0f %% of the margin used).", limit, swrF(m.WorstSWR), m.Margin.UsedPct)
 		}
 	case auto:
 		t.Status = "ok"
-		t.Text = fmt.Sprintf("✓ OK · %.0f %% margin used", math.Min(m.Margin.UsedPct, 100))
-		t.Detail = fmt.Sprintf("Covers the band at %s (worst %s); %s: %.0f %% of the margin used. Optional: %s would centre it on the target.",
+		t.Text = i18n.T("✓ OK · %.0f %% margin used", math.Min(m.Margin.UsedPct, 100))
+		t.Detail = i18n.T("Covers the band at %s (worst %s); %s: %.0f %% of the margin used. Optional: %s would centre it on the target.",
 			limit, swrF(m.WorstSWR), where, m.Margin.UsedPct, move())
 	case m.Offset < 0:
 		t.Status, t.Text = "shorten", "↓ "+move()
-		t.Detail = fmt.Sprintf("Too long (resonates low): %s.", where)
+		t.Detail = i18n.T("Too long (resonates low): %s.", where)
 	default:
 		t.Status, t.Text = "lengthen", "↑ "+move()
-		t.Detail = fmt.Sprintf("Too short (resonates high): %s. Do not cut.", where)
+		t.Detail = i18n.T("Too short (resonates high): %s. Do not cut.", where)
 	}
 	if (t.Status == "shorten" || t.Status == "ok" && m.Offset < 0) && t.Cautious && t.FirstCutMm < t.CutMm-0.05 {
 		if t.FirstCutMm > 0 {
-			t.Detail += fmt.Sprintf(" First cut %.1f mm (full estimate %.1f mm): MHz/mm is not learnt yet.", t.FirstCutMm, t.CutMm)
+			t.Detail += i18n.T(" First cut %.1f mm (full estimate %.1f mm): MHz/mm is not learnt yet.", t.FirstCutMm, t.CutMm)
 		} else {
-			t.Detail += fmt.Sprintf(" Trim less than %.1f mm at a time and measure.", rf.CutStepMm)
+			t.Detail += i18n.T(" Trim less than %.1f mm at a time and measure.", rf.CutStepMm)
 		}
 	}
 	return t
@@ -393,6 +395,7 @@ type BatchStatRow struct {
 
 // BatchSummary is everything computed over the lot.
 type BatchSummary struct {
+	sampleLine bool           // the conclusion has a sample-size line after the headline
 	N          int            `json:"n"` // physical antennas: the lot figures use each one's current version
 	Stats      []BatchStatRow `json:"stats"`
 	Yield      map[string]int `json:"yield"`
@@ -471,6 +474,27 @@ var batchMetricDefs = []struct {
 		func(float64) float64 { return 0.5 }},
 	{"cover", "Band with SWR < limit", "%", 0, func(m AntennaMetrics) float64 { return m.PctBelowLimit },
 		func(float64) float64 { return 5 }},
+}
+
+// metricLabel translates the label of a statistics row.
+func metricLabel(key, def string) string {
+	switch key {
+	case "res":
+		return i18n.T("Resonance")
+	case "offset":
+		return i18n.T("Offset from target")
+	case "swrTarget":
+		return i18n.T("SWR at target")
+	case "worstSWR":
+		return i18n.T("Worst SWR in band")
+	case "bw2":
+		return i18n.T("SWR < 2 bandwidth")
+	case "rlTarget":
+		return i18n.T("Return loss at target")
+	case "cover":
+		return i18n.T("Band with SWR < limit")
+	}
+	return def
 }
 
 func ifFound(m AntennaMetrics, v float64) float64 {
@@ -663,7 +687,7 @@ func batchView(b *Batch, slope *trimSlope, acc rf.Acceptance) BatchView {
 		extra := []string{sm.AdjustLine} // what was learnt is in Learnt and Slope
 		// After the headline and the sample-size line, before the details.
 		at := 1
-		if len(sm.Conclusion) > 1 && strings.HasPrefix(sm.Conclusion[1], "Indicative (n") || len(sm.Conclusion) > 1 && strings.HasPrefix(sm.Conclusion[1], "One antenna so far") {
+		if len(sm.Conclusion) > 1 && sm.sampleLine {
 			at = 2
 		}
 		if at > len(sm.Conclusion) {
@@ -711,16 +735,16 @@ func batchSummary(b *Batch, ms []AntennaMetrics, sl trimSlope, acc rf.Acceptance
 		Stats: []BatchStatRow{}, Conclusion: []string{}}
 	s.Window, s.OffMin, s.OffMax = lotWindow(b, ms, acc)
 	s.ToleranceHz = s.Window.Hz
-	s.Criteria = "Acceptance: " + s.Window.Text
+	s.Criteria = i18n.T("Acceptance: %s", s.Window.Text)
 	limit := acc.Limit()
 	for _, def := range batchMetricDefs {
 		x := make([]float64, len(ms))
 		for i, m := range ms {
 			x[i] = def.val(m)
 		}
-		row := BatchStatRow{Key: def.key, Label: def.label, Unit: def.unit, Dec: def.dec, Stat: rf.Describe(x), Outliers: []int{}}
+		row := BatchStatRow{Key: def.key, Label: metricLabel(def.key, def.label), Unit: def.unit, Dec: def.dec, Stat: rf.Describe(x), Outliers: []int{}}
 		if def.key == "cover" {
-			row.Label = fmt.Sprintf("Band with SWR < %.1f", limit)
+			row.Label = i18n.T("Band with SWR < %.1f", limit)
 		}
 		if def.floor != nil {
 			for i, o := range rf.Outliers(x, def.floor(row.Median)) {
@@ -793,25 +817,25 @@ func batchSummary(b *Batch, ms []AntennaMetrics, sl trimSlope, acc rf.Acceptance
 		return fmt.Sprintf(" (%.1f–%.1f mm)", st.Min, st.Max)
 	}
 	if n == 0 {
-		s.TuningLine = "No antenna captured yet."
+		s.TuningLine = i18n.T("No antenna captured yet.")
 	} else {
 		var parts []string
 		if s.Window.Mode == rf.TolAuto {
-			parts = []string{fmt.Sprintf("%d of %d cover the band at SWR < %.1f (%d on the ± %.2f MHz tuning aim)", s.OK, n, limit, s.Tuned, s.AimHz/1e6)}
+			parts = []string{i18n.T("%d of %d cover the band at SWR < %.1f (%d on the ± %.2f MHz tuning aim)", s.OK, n, limit, s.Tuned, s.AimHz/1e6)}
 		} else {
-			parts = []string{fmt.Sprintf("%d of %d tuned (± %.2f MHz)", s.Tuned, n, s.Window.Hz/1e6)}
+			parts = []string{i18n.T("%d of %d tuned (± %.2f MHz)", s.Tuned, n, s.Window.Hz/1e6)}
 		}
 		if s.Shorten > 0 {
-			parts = append(parts, fmt.Sprintf("%d to shorten%s", s.Shorten, rng(shortMm)))
+			parts = append(parts, i18n.T("%d to shorten%s", s.Shorten, rng(shortMm)))
 		}
 		if s.Lengthen > 0 {
-			parts = append(parts, fmt.Sprintf("%d to lengthen%s", s.Lengthen, rng(longMm)))
+			parts = append(parts, i18n.T("%d to lengthen%s", s.Lengthen, rng(longMm)))
 		}
 		if s.Bad > 0 {
-			parts = append(parts, fmt.Sprintf("%d bad", s.Bad))
+			parts = append(parts, i18n.T("%d bad", s.Bad))
 		}
 		if s.None > 0 {
-			parts = append(parts, fmt.Sprintf("%d without resonance", s.None))
+			parts = append(parts, i18n.T("%d without resonance", s.None))
 		}
 		s.TuningLine = strings.Join(parts, "; ")
 	}
@@ -820,24 +844,28 @@ func batchSummary(b *Batch, ms []AntennaMetrics, sl trimSlope, acc rf.Acceptance
 	case n == 0:
 		s.CalNote, s.CalOK = "–", true
 	case calBad == 0:
-		s.CalNote, s.CalOK = fmt.Sprintf("all %d captured calibrated for this range", n), true
+		s.CalNote, s.CalOK = i18n.T("all %d captured calibrated for this range", n), true
 	case calBad == n:
-		s.CalNote = "none captured with a calibration for this range: figures include the cable and the VNA's own errors"
+		s.CalNote = i18n.T("none captured with a calibration for this range: figures include the cable and the VNA's own errors")
 	default:
-		s.CalNote = fmt.Sprintf("%d of %d captured without a calibration for this range: compare with care", calBad, n)
+		s.CalNote = i18n.T("%d of %d captured without a calibration for this range: compare with care", calBad, n)
 	}
 	switch {
 	case sl.MHzPerMm > 0 && sl.Adj > 0:
-		s.Slope = fmt.Sprintf("mm from %.2f MHz/mm learnt from %d adjustment%s in this batch", sl.MHzPerMm, sl.Adj, plural(sl.Adj))
-		if sl.From != "" && len(sl.Log) > 0 {
-			s.Slope += fmt.Sprintf(" and the trim log %q", sl.From)
+		from := i18n.T("%d adjustments in this batch", sl.Adj)
+		if sl.Adj == 1 {
+			from = i18n.T("%d adjustment in this batch", sl.Adj)
 		}
+		if sl.From != "" && len(sl.Log) > 0 {
+			from = i18n.T("%s and the trim log %q", from, sl.From)
+		}
+		s.Slope = i18n.T("mm from %.2f MHz/mm learnt from %s", sl.MHzPerMm, from)
 	case sl.MHzPerMm > 0:
-		s.Slope = fmt.Sprintf("mm from %.2f MHz/mm learnt in the trim log %q", sl.MHzPerMm, sl.From)
+		s.Slope = i18n.T("mm from %.2f MHz/mm learnt in the trim log %q", sl.MHzPerMm, sl.From)
 	case b.LengthMm > 0:
-		s.Slope = fmt.Sprintf("mm estimated from the %.1f mm element (L × f_res / f_target, cautious first cut as in TUNE)", b.LengthMm)
+		s.Slope = i18n.T("mm estimated from the %.1f mm element (L × f_res / f_target, cautious first cut as in TUNE)", b.LengthMm)
 	default:
-		s.Slope = "no element length given: trim advice in % of the length"
+		s.Slope = i18n.T("no element length given: trim advice in %s of the length", "%")
 	}
 	s.Conclusion = batchConclusion(b, &s, ms, sl, acc)
 	return s
@@ -895,24 +923,27 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 	}
 	without := ""
 	if len(skipped) > 0 {
-		without = " without the outlier" + plural(len(skipped)) + " " + strings.Join(skipped, ", ")
+		without = i18n.T(" without the outliers %s", strings.Join(skipped, ", "))
+		if len(skipped) == 1 {
+			without = i18n.T(" without the outlier %s", skipped[0])
+		}
 	}
 	switch {
 	case s.N == 0:
-		out := []string{"No antenna captured yet: connect the first one and capture it."}
+		out := []string{i18n.T("No antenna captured yet: connect the first one and capture it.")}
 		if b.Setup != nil {
-			out = append(out, "Setup check "+b.Setup.Time.Format("2006-01-02 15:04")+": "+b.Setup.Line+".")
+			out = append(out, i18n.T("Setup check %s: %s.", b.Setup.Time.Format("2006-01-02 15:04"), b.Setup.Line))
 		}
 		return out
 	case len(res) == 0:
 		s.Grade = GradeMust
-		s.Headline = "No resonance near the target in any capture: check the profile and the antennas."
+		s.Headline = i18n.T("No resonance near the target in any capture: check the profile and the antennas.")
 		return []string{s.Headline}
 	}
 	limit := acc.Limit()
 	band := b.Band()
 	bandTxt := fmt.Sprintf("%s–%s MHz", mhzF(band.Lo), mhzF(band.Hi))
-	lim := fmt.Sprintf("SWR < %.1f", limit)
+	lim := i18n.T("SWR < %.1f", limit)
 	rs, os := rf.Describe(res), rf.Describe(off)
 	s.NRes = len(res)
 	s.BiasHz, s.BiasPct, s.SigmaHz, s.SpreadHz = os.Mean, 100*os.Mean/b.Target, rs.SD, rs.Spread
@@ -936,9 +967,9 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 		}
 	}
 	low := os.Mean < 0
-	dir, shorter := "low", "shorter"
+	dir, shorter := i18n.T("low"), i18n.T("shorter")
 	if !low {
-		dir, shorter = "high", "longer"
+		dir, shorter = i18n.T("high"), i18n.T("longer")
 	}
 	fix := fmt.Sprintf("~%.1f %%", math.Abs(s.BiasPct))
 	if s.BiasCutMm != 0 {
@@ -946,16 +977,16 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 	}
 	ci := ""
 	if len(off) >= 2 {
-		ci = fmt.Sprintf(", 95 %% CI ± %.2f MHz", s.BiasCIHz/1e6)
+		ci = i18n.T(", 95 %% CI ± %.2f MHz", s.BiasCIHz/1e6)
 	}
-	offTxt := fmt.Sprintf("the lot resonates %.1f MHz %s (%s %%%s%s)", math.Abs(os.Mean)/1e6, dir, signed2(s.BiasPct), ci, without)
+	offTxt := i18n.T("the lot resonates %.1f MHz %s (%s %%%s%s)", math.Abs(os.Mean)/1e6, dir, signed2(s.BiasPct), ci, without)
 	if len(res) == 1 {
-		offTxt = fmt.Sprintf("it resonates %.1f MHz %s (%s %%)", math.Abs(os.Mean)/1e6, dir, signed2(s.BiasPct))
+		offTxt = i18n.T("it resonates %.1f MHz %s (%s %%)", math.Abs(os.Mean)/1e6, dir, signed2(s.BiasPct))
 	}
 	centred := math.Abs(os.Mean) <= s.AimHz
-	all := fmt.Sprintf("all %d antennas cover", s.N)
+	all := i18n.T("all %d antennas cover", s.N)
 	if s.N == 1 {
-		all = "the antenna covers"
+		all = i18n.T("the antenna covers")
 	}
 	var failing, tight []string
 	for i, m := range ms {
@@ -971,39 +1002,50 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 	switch {
 	case len(failing) > 0:
 		s.Grade = GradeMust
-		h := fmt.Sprintf("Must correct: %d of %d antennas do not cover %s at %s (%s).", len(failing), s.N, bandTxt, lim, strings.Join(failing, ", "))
+		h := i18n.T("Must correct: %d of %d antennas do not cover %s at %s (%s).", len(failing), s.N, bandTxt, lim, strings.Join(failing, ", "))
 		if s.BiasUsedPct > worthBiasUsed && !centred && len(res) >= 2 {
-			h += fmt.Sprintf(" %s, which uses %.0f %% of the margin: correct the pattern (%s %s), then check those antennas again.", capFirst(offTxt), s.BiasUsedPct, fix, shorter)
+			h += i18n.T(" %s, which uses %.0f %% of the margin: correct the pattern (%s %s), then check those antennas again.", capFirst(offTxt), s.BiasUsedPct, fix, shorter)
 		} else if len(res) >= 2 {
-			h += fmt.Sprintf(" The lot itself is close to the target (mean offset %s MHz): those antennas are individually off or poorly matched; trim or reject them.", signed2(os.Mean/1e6))
+			h += i18n.T(" The lot itself is close to the target (mean offset %s MHz): those antennas are individually off or poorly matched; trim or reject them.", signed2(os.Mean/1e6))
 		}
 		s.Headline = h
 	case fixedOut > 0:
 		s.Grade = GradeWorth
-		s.Headline = fmt.Sprintf("Worth correcting: %s %s at %s (worst %s), but %d %s outside the ± %.2f MHz tolerance; %s.",
-			all, bandTxt, lim, swrF(s.WorstSWR), fixedOut, map[bool]string{true: "is", false: "are"}[fixedOut == 1], s.Window.Hz/1e6, offTxt)
+		if fixedOut == 1 {
+			s.Headline = i18n.T("Worth correcting: %s %s at %s (worst %s), but %d is outside the ± %.2f MHz tolerance; %s.",
+				all, bandTxt, lim, swrF(s.WorstSWR), fixedOut, s.Window.Hz/1e6, offTxt)
+		} else {
+			s.Headline = i18n.T("Worth correcting: %s %s at %s (worst %s), but %d are outside the ± %.2f MHz tolerance; %s.",
+				all, bandTxt, lim, swrF(s.WorstSWR), fixedOut, s.Window.Hz/1e6, offTxt)
+		}
 	case s.BiasUsedPct > worthBiasUsed || len(tight) > 0:
 		s.Grade = GradeWorth
 		var why []string
 		if s.BiasUsedPct > worthBiasUsed {
-			why = append(why, fmt.Sprintf("%s, which uses %.0f %% of the margin", offTxt, s.BiasUsedPct))
+			why = append(why, i18n.T("%s, which uses %.0f %% of the margin", offTxt, s.BiasUsedPct))
 		}
-		if len(tight) > 0 {
-			why = append(why, fmt.Sprintf("%s use%s more than %.0f %% of %s margin", strings.Join(tight, ", "), map[bool]string{true: "s", false: ""}[len(tight) == 1], worthMarginUsed, map[bool]string{true: "its", false: "their"}[len(tight) == 1]))
+		if len(tight) == 1 {
+			why = append(why, i18n.T("%s uses more than %.0f %% of its margin", tight[0], worthMarginUsed))
+		} else if len(tight) > 1 {
+			why = append(why, i18n.T("%s use more than %.0f %% of their margin", strings.Join(tight, ", "), worthMarginUsed))
 		}
-		h := fmt.Sprintf("Worth correcting: %s %s at %s (worst %s), but %s.", all, bandTxt, lim, swrF(s.WorstSWR), strings.Join(why, ", and "))
+		reason := why[0]
+		if len(why) > 1 {
+			reason = i18n.T("%s, and %s", why[0], why[1])
+		}
+		h := i18n.T("Worth correcting: %s %s at %s (worst %s), but %s.", all, bandTxt, lim, swrF(s.WorstSWR), reason)
 		if !centred {
-			h += fmt.Sprintf(" A %s %s pattern would centre the lot and restore the margin.", fix, shorter)
+			h += i18n.T(" A %s %s pattern would centre the lot and restore the margin.", fix, shorter)
 		}
 		s.Headline = h
 	default:
 		s.Grade = GradeFine
-		h := fmt.Sprintf("Fine: %s %s at %s (worst %s).", all, bandTxt, lim, swrF(s.WorstSWR))
+		h := i18n.T("Fine: %s %s at %s (worst %s).", all, bandTxt, lim, swrF(s.WorstSWR))
 		switch {
 		case centred:
-			h += fmt.Sprintf(" Centred on the target (mean offset %s MHz).", signed2(os.Mean/1e6))
+			h += i18n.T(" Centred on the target (mean offset %s MHz).", signed2(os.Mean/1e6))
 		default:
-			h += fmt.Sprintf(" %s, which uses %.0f %% of the margin: no correction needed (a %s %s pattern would centre it).", capFirst(offTxt), s.BiasUsedPct, fix, shorter)
+			h += i18n.T(" %s, which uses %.0f %% of the margin: no correction needed (a %s %s pattern would centre it).", capFirst(offTxt), s.BiasUsedPct, fix, shorter)
 		}
 		s.Headline = h
 	}
@@ -1011,10 +1053,12 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 	// Sample size.
 	switch {
 	case len(res) == 1:
-		out = append(out, "One antenna so far: capture more to see the lot's offset and spread.")
+		s.sampleLine = true
+		out = append(out, i18n.T("One antenna so far: capture more to see the lot's offset and spread."))
 	case len(res) < firmN:
+		s.sampleLine = true
 		lo, hi := (os.Mean-s.BiasCIHz)/1e6, (os.Mean+s.BiasCIHz)/1e6
-		out = append(out, fmt.Sprintf("Indicative (n = %d): mean offset %s MHz, 95 %% confidence interval %s to %s MHz. Capture at least %d antennas for firm lot figures.",
+		out = append(out, i18n.T("Indicative (n = %d): mean offset %s MHz, 95 %% confidence interval %s to %s MHz. Capture at least %d antennas for firm lot figures.",
 			len(res), signed2(os.Mean/1e6), signed2(lo), signed2(hi), firmN))
 	}
 	// Spread: compared with the lot's window and the repeatability.
@@ -1024,31 +1068,31 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 			w = s.AimHz
 		}
 		used := 100 * 2 * rs.SD / w
-		pfx := ""
-		if len(res) < firmN {
-			pfx = "Indicative: "
-		}
 		sd := rs.SD / 1e6
+		var spread string
 		switch {
 		case used <= 25:
-			out = append(out, fmt.Sprintf("%sconsistent lot: unit-to-unit spread σ %.2f MHz (range %.2f MHz%s); ± 2σ uses %.0f %% of the ± %.2f MHz window.", pfx, sd, rs.Spread/1e6, without, used, w/1e6))
+			spread = i18n.T("consistent lot: unit-to-unit spread σ %.2f MHz (range %.2f MHz%s); ± 2σ uses %.0f %% of the ± %.2f MHz window.", sd, rs.Spread/1e6, without, used, w/1e6)
 		case used <= 50:
-			out = append(out, fmt.Sprintf("%smoderate spread: σ %.2f MHz (range %.2f MHz%s); ± 2σ uses %.0f %% of the ± %.2f MHz window.", pfx, sd, rs.Spread/1e6, without, used, w/1e6))
+			spread = i18n.T("moderate spread: σ %.2f MHz (range %.2f MHz%s); ± 2σ uses %.0f %% of the ± %.2f MHz window.", sd, rs.Spread/1e6, without, used, w/1e6)
 		default:
-			out = append(out, fmt.Sprintf("%swide spread: σ %.2f MHz (range %.2f MHz%s); ± 2σ uses %.0f %% of the ± %.2f MHz window, so some antennas lose margin even when the mean is right.", pfx, sd, rs.Spread/1e6, without, used, w/1e6))
+			spread = i18n.T("wide spread: σ %.2f MHz (range %.2f MHz%s); ± 2σ uses %.0f %% of the ± %.2f MHz window, so some antennas lose margin even when the mean is right.", sd, rs.Spread/1e6, without, used, w/1e6)
 		}
-		if pfx == "" {
-			out[len(out)-1] = capFirst(out[len(out)-1])
+		if len(res) < firmN {
+			spread = i18n.T("Indicative: %s", spread)
+		} else {
+			spread = capFirst(spread)
 		}
+		out = append(out, spread)
 		if rep := s.RepeatHz; rep > 0 {
 			r := rep / 1e6
 			switch {
 			case rs.SD >= 3*rep:
-				out = append(out, fmt.Sprintf("Spread between antennas σ %.2f MHz vs repeatability σ %.2f MHz (Measure ×N): the spread is real.", sd, r))
+				out = append(out, i18n.T("Spread between antennas σ %.2f MHz vs repeatability σ %.2f MHz (Measure ×N): the spread is real.", sd, r))
 			case rs.SD <= 1.5*rep:
-				out = append(out, fmt.Sprintf("Spread between antennas σ %.2f MHz vs repeatability σ %.2f MHz (Measure ×N): the spread is about the measurement repeatability, so the antennas are more alike than these numbers suggest.", sd, r))
+				out = append(out, i18n.T("Spread between antennas σ %.2f MHz vs repeatability σ %.2f MHz (Measure ×N): the spread is about the measurement repeatability, so the antennas are more alike than these numbers suggest.", sd, r))
 			default:
-				out = append(out, fmt.Sprintf("Spread between antennas σ %.2f MHz vs repeatability σ %.2f MHz (Measure ×N): part of the spread is measurement repeatability.", sd, r))
+				out = append(out, i18n.T("Spread between antennas σ %.2f MHz vs repeatability σ %.2f MHz (Measure ×N): part of the spread is measurement repeatability.", sd, r))
 			}
 		}
 	}
@@ -1059,13 +1103,17 @@ func batchConclusion(b *Batch, s *BatchSummary, ms []AntennaMetrics, sl trimSlop
 		}
 	}
 	if len(outl) > 0 {
-		out = append(out, fmt.Sprintf("Statistical outlier%s (unlike the rest of the lot, whether in tolerance or not): %s.", plural(len(outl)), strings.Join(outl, ", ")))
+		if len(outl) == 1 {
+			out = append(out, i18n.T("Statistical outlier (unlike the rest of the lot, whether in tolerance or not): %s.", outl[0]))
+		} else {
+			out = append(out, i18n.T("Statistical outliers (unlike the rest of the lot, whether in tolerance or not): %s.", strings.Join(outl, ", ")))
+		}
 	}
 	if !s.CalOK {
-		out = append(out, "Calibration: "+s.CalNote+".")
+		out = append(out, i18n.T("Calibration: %s.", s.CalNote))
 	}
 	if b.Setup != nil {
-		out = append(out, "Setup check "+b.Setup.Time.Format("2006-01-02 15:04")+": "+b.Setup.Line+".")
+		out = append(out, i18n.T("Setup check %s: %s.", b.Setup.Time.Format("2006-01-02 15:04"), b.Setup.Line))
 	}
 	return out
 }
@@ -1099,34 +1147,55 @@ func plural(n int) string {
 // batchCheck says why res cannot be captured into b (nil: it can).
 func batchCheck(b *Batch, res *Result) error {
 	if res == nil {
-		return errors.New("no sweep yet: tap " + b.Profile + " first")
+		return tagged("nosweep", errors.New(i18n.T("no sweep yet: tap %s first", b.Profile)))
 	}
 	if res.Tune != nil {
-		return errors.New("TUNE is open: close TUNE to capture (it sweeps a narrow window)")
+		return tagged("tune", errors.New(i18n.T("TUNE is open: close TUNE to capture (it sweeps a narrow window)")))
 	}
 	if res.Source != nil {
-		return errors.New("a measurement opened from a file is not captured: sweep the antenna")
+		return tagged("file", errors.New(i18n.T("a measurement opened from a file is not captured: sweep the antenna")))
 	}
 	c := res.Config
 	if c.Profile != b.Profile || c.Start != b.Start || c.Stop != b.Stop || len(res.Freq) != b.Points {
-		return fmt.Errorf("this batch uses the %s (%s, %d points) and the current sweep is %s (%s, %d points): tap %s first",
-			b.Label, mhzRange(b.Start, b.Stop), b.Points, c.Profile, mhzRange(c.Start, c.Stop), len(res.Freq), b.Profile)
+		return tagged("sweep", errors.New(i18n.T("this batch uses the %s (%s, %d points) and the current sweep is %s (%s, %d points): tap %s first",
+			b.Label, mhzRange(b.Start, b.Stop), b.Points, c.Profile, mhzRange(c.Start, c.Stop), len(res.Freq), b.Profile)))
 	}
 	if len(b.Freq) > 0 && (len(b.Freq) != len(res.Freq) || b.Freq[0] != res.Freq[0] || b.Freq[len(b.Freq)-1] != res.Freq[len(res.Freq)-1]) {
-		return errors.New("the frequency points differ from the batch's earlier captures")
+		return errors.New(i18n.T("the frequency points differ from the batch's earlier captures"))
 	}
 	for _, w := range res.Summary.Warnings {
 		switch w.Code {
 		case "open":
-			return errors.New("no antenna on the cable (|Γ| ≈ 1): connect the next antenna")
+			return errors.New(i18n.T("no antenna on the cable (|Γ| ≈ 1): connect the next antenna"))
 		case "calcheck":
-			return errors.New("reflection above 1: the calibration does not match, recalibrate this profile")
+			return errors.New(i18n.T("reflection above 1: the calibration does not match, recalibrate this profile"))
 		}
 	}
 	if len(b.Antennas) >= maxBatchAntennas {
-		return fmt.Errorf("a batch holds at most %d antennas: start a new batch", maxBatchAntennas)
+		return tagged("full", errors.New(i18n.T("a batch holds at most %d antennas: start a new batch", maxBatchAntennas)))
 	}
 	return nil
+}
+
+// tagErr marks an error so that code can tell it apart whatever the
+// language of its text.
+type tagErr struct {
+	error
+	tag string
+}
+
+func (e tagErr) Unwrap() error { return e.error }
+
+func tagged(tag string, err error) error { return tagErr{err, tag} }
+
+func hasTag(err error, tag string) bool {
+	var t tagErr
+	return errors.As(err, &t) && t.tag == tag
+}
+
+// errNoAntenna is the error for an antenna number that is not in the batch.
+func errNoAntenna(n int) error {
+	return tagged("noantenna", errors.New(i18n.T("no antenna %d in this batch", n)))
 }
 
 func isAntennaSweep(res *Result) bool {
@@ -1165,13 +1234,13 @@ type capture struct {
 // c says. s.mu must be held. b is modified and saved.
 func (s *Server) captureLocked(b *Batch, res *Result, g []complex128, c capture) (*BatchAntenna, error) {
 	replace, label, auto := c.Replace, c.Label, c.Auto
-	if err := batchCheck(b, res); err != nil && !(replace > 0 && strings.HasPrefix(err.Error(), "a batch holds")) {
+	if err := batchCheck(b, res); err != nil && !(replace > 0 && hasTag(err, "full")) {
 		return nil, err
 	}
 	var grp lotGroup
 	if c.Adjust > 0 {
 		if grp = b.groupOf(c.Adjust); grp == nil {
-			return nil, fmt.Errorf("no antenna %d in this batch", c.Adjust)
+			return nil, errNoAntenna(c.Adjust)
 		}
 		var err error
 		if c.Change, c.TrimMm, err = cleanAdjust(c.Change, c.TrimMm); err != nil {
@@ -1197,7 +1266,7 @@ func (s *Server) captureLocked(b *Batch, res *Result, g []complex128, c capture)
 	if replace > 0 {
 		i := b.index(replace)
 		if i < 0 {
-			return nil, fmt.Errorf("no antenna %d in this batch", replace)
+			return nil, errNoAntenna(replace)
 		}
 		old := b.Antennas[i]
 		a.ID, a.Label, a.Redone = old.ID, old.Label, old.Redone+1
@@ -1286,16 +1355,19 @@ type BatchState struct {
 
 // BatchLive is attached to every sweep while a batch is active.
 type BatchLive struct {
-	ID       string `json:"id"`
-	Auto     bool   `json:"auto"`
-	Match    bool   `json:"match"`             // the sweep fits the batch
-	Problem  string `json:"problem,omitempty"` // why it cannot be captured
-	Status   string `json:"status,omitempty"`  // auto-capture: rf.Arr*
-	Run      int    `json:"run,omitempty"`
-	Need     int    `json:"need,omitempty"`
-	Captured int    `json:"captured,omitempty"` // antenna ID auto-captured with this sweep
-	N        int    `json:"n"`
-	Version  int    `json:"version"`
+	ID      string `json:"id"`
+	Auto    bool   `json:"auto"`
+	Match   bool   `json:"match"`             // the sweep fits the batch
+	Problem string `json:"problem,omitempty"` // why it cannot be captured
+	// ProblemKind classifies Problem for the UI, whatever the language:
+	// "wrong" (another sweep or a file), "none" (no sweep yet) or "".
+	ProblemKind string `json:"problemKind,omitempty"`
+	Status      string `json:"status,omitempty"` // auto-capture: rf.Arr*
+	Run         int    `json:"run,omitempty"`
+	Need        int    `json:"need,omitempty"`
+	Captured    int    `json:"captured,omitempty"` // antenna ID auto-captured with this sweep
+	N           int    `json:"n"`
+	Version     int    `json:"version"`
 }
 
 func (s *Server) batchStateLocked() BatchState {
@@ -1357,7 +1429,13 @@ func (s *Server) feedBatchLocked(res *Result) {
 	res.Batch = live
 	if err := batchCheck(b, res); err != nil {
 		live.Problem = err.Error()
-		live.Match = !strings.Contains(err.Error(), "current sweep is") && !strings.Contains(err.Error(), "TUNE")
+		switch {
+		case hasTag(err, "sweep"), hasTag(err, "file"):
+			live.ProblemKind = "wrong"
+		case hasTag(err, "nosweep"):
+			live.ProblemKind = "none"
+		}
+		live.Match = !hasTag(err, "sweep") && !hasTag(err, "tune")
 		if !live.Match || !bs.auto || bs.arr == nil {
 			return
 		}

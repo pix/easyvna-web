@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -181,7 +181,7 @@ func (s *Server) hTune(w http.ResponseWriter, r *http.Request) {
 	case req.On && s.tune == nil:
 		if s.compareOn {
 			s.mu.Unlock()
-			writeErr(w, 409, errors.New("finish or close COMPARE first"))
+			writeErr(w, 409, errors.New(i18n.T("finish or close COMPARE first")))
 			return
 		}
 		target := s.defaultTargetLocked()
@@ -192,7 +192,7 @@ func (s *Server) hTune(w http.ResponseWriter, r *http.Request) {
 		lo, hi := base.Start, base.Stop
 		if target < lo || target > hi {
 			s.mu.Unlock()
-			writeErr(w, 400, fmt.Errorf("target %.3f MHz is outside this profile (%s): pick the matching profile first", target/1e6, mhzRange(lo, hi)))
+			writeErr(w, 400, errors.New(i18n.T("target %.3f MHz is outside this profile (%s): pick the matching profile first", target/1e6, mhzRange(lo, hi))))
 			return
 		}
 		s.tune = &tuneState{Target: target, Base: base, WasContinuous: s.continuous.Load(), Lo: lo, Hi: hi}
@@ -209,7 +209,7 @@ func (s *Server) hTune(w http.ResponseWriter, r *http.Request) {
 	case req.On && s.tune != nil && req.Target != nil:
 		if *req.Target < s.tune.Lo || *req.Target > s.tune.Hi {
 			s.mu.Unlock()
-			writeErr(w, 400, fmt.Errorf("target outside %s", mhzRange(s.tune.Lo, s.tune.Hi)))
+			writeErr(w, 400, errors.New(i18n.T("target outside %s", mhzRange(s.tune.Lo, s.tune.Hi))))
 			return
 		}
 		s.tune.Target = *req.Target
@@ -255,7 +255,7 @@ func (s *Server) hRefSet(w http.ResponseWriter, r *http.Request) {
 	last := s.last
 	if last == nil || (last.Config.Profile != s.cfg.Profile && last.Source == nil) {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("sweep this profile first, then tap REF"))
+		writeErr(w, 409, errors.New(i18n.T("sweep this profile first, then tap REF")))
 		return
 	}
 	prof := s.cfg.Profile
@@ -277,12 +277,16 @@ func (s *Server) hRefSet(w http.ResponseWriter, r *http.Request) {
 	s.refs[prof] = last
 	s.mu.Unlock()
 	s.publishState()
-	msg := "REF stored"
-	if last.Source != nil {
-		msg = "REF stored from " + last.Source.File
-	}
-	if prev != nil {
-		msg = strings.Replace(msg, "stored", "replaced", 1) + " (previous from " + prev.Time.Format("15:04:05") + ")"
+	var msg string
+	switch {
+	case prev != nil && last.Source != nil:
+		msg = i18n.T("REF replaced from %s (previous from %s)", last.Source.File, prev.Time.Format("15:04:05"))
+	case prev != nil:
+		msg = i18n.T("REF replaced (previous from %s)", prev.Time.Format("15:04:05"))
+	case last.Source != nil:
+		msg = i18n.T("REF stored from %s", last.Source.File)
+	default:
+		msg = i18n.T("REF stored")
 	}
 	writeJSON(w, 200, map[string]any{"message": msg, "replaced": prev != nil, "state": s.state()})
 }
@@ -293,7 +297,7 @@ func (s *Server) hRefClear(w http.ResponseWriter, r *http.Request) {
 	cur := s.refs[prof]
 	s.mu.Unlock()
 	if cur == nil {
-		writeErr(w, 404, errors.New("no REF for this profile"))
+		writeErr(w, 404, errors.New(i18n.T("no REF for this profile")))
 		return
 	}
 	if err := s.store.SaveRef(prof, nil, cur); err != nil {
@@ -304,7 +308,7 @@ func (s *Server) hRefClear(w http.ResponseWriter, r *http.Request) {
 	delete(s.refs, prof)
 	s.mu.Unlock()
 	s.publishState()
-	writeJSON(w, 200, map[string]any{"message": "REF cleared", "state": s.state()})
+	writeJSON(w, 200, map[string]any{"message": i18n.T("REF cleared"), "state": s.state()})
 }
 
 // hRefUndo swaps the current REF with the previous one (undo of set or clear).
@@ -315,7 +319,7 @@ func (s *Server) hRefUndo(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	prev, err := s.store.LoadRefPrev(prof)
 	if err != nil {
-		writeErr(w, 404, errors.New("nothing to undo"))
+		writeErr(w, 404, errors.New(i18n.T("nothing to undo")))
 		return
 	}
 	if err := s.store.SaveRef(prof, prev, cur); err != nil {
@@ -330,7 +334,7 @@ func (s *Server) hRefUndo(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	s.publishState()
-	writeJSON(w, 200, map[string]any{"message": "REF restored", "state": s.state()})
+	writeJSON(w, 200, map[string]any{"message": i18n.T("REF restored"), "state": s.state()})
 }
 
 func (s *Server) hRefGet(w http.ResponseWriter, r *http.Request) {
@@ -342,7 +346,7 @@ func (s *Server) hRefGet(w http.ResponseWriter, r *http.Request) {
 	ref := s.refs[prof]
 	s.mu.Unlock()
 	if ref == nil {
-		writeErr(w, 404, errors.New("no REF"))
+		writeErr(w, 404, errors.New(i18n.T("no REF")))
 		return
 	}
 	writeJSON(w, 200, ref)
@@ -352,7 +356,7 @@ func (s *Server) hRefGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) hMockAntenna(w http.ResponseWriter, r *http.Request) {
 	if s.opt.SetMockAntenna == nil {
-		writeErr(w, 404, errors.New("not in mock mode"))
+		writeErr(w, 404, errors.New(i18n.T("not in mock mode")))
 		return
 	}
 	var req struct {
@@ -387,7 +391,7 @@ func (s *Server) hAvg(w http.ResponseWriter, r *http.Request) {
 	switch req.N {
 	case 1, 2, 4, 8, 16:
 	default:
-		writeErr(w, 400, errors.New("averaging must be 1, 2, 4, 8 or 16"))
+		writeErr(w, 400, errors.New(i18n.T("averaging must be 1, 2, 4, 8 or 16")))
 		return
 	}
 	s.mu.Lock()

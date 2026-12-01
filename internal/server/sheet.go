@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -99,10 +100,10 @@ func (a *AntennaInfo) clean() error {
 	}
 	a.PhotoCaption, a.LinkNote = cleanSmallPrint(a.PhotoCaption), cleanSmallPrint(a.LinkNote)
 	if _, err := SnapshotFile(a.Name); err != nil {
-		return errors.New("give the antenna a name (1-80 characters)")
+		return errors.New(i18n.T("give the antenna a name (1-80 characters)"))
 	}
 	if a.LengthMm < 0 || a.LengthMm > 1e5 || math.IsNaN(a.LengthMm) {
-		return errors.New("length must be between 0 and 100000 mm")
+		return errors.New(i18n.T("length must be between 0 and 100000 mm"))
 	}
 	link, err := CleanLink(a.Link)
 	if err != nil {
@@ -124,7 +125,7 @@ func checkPhoto(photo string) error {
 	}
 	b64 := photo[strings.IndexByte(photo, ',')+1:]
 	if !ok || len(photo) > maxPhotoBytes || strings.Trim(b64, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "" {
-		return errors.New("the photo must be a JPEG, PNG or WebP image under 2 MB")
+		return errors.New(i18n.T("the photo must be a JPEG, PNG or WebP image under 2 MB"))
 	}
 	return nil
 }
@@ -291,20 +292,20 @@ func sheetFigures(r *Result) (figs []sheetFig, verdict, vclass string) {
 		band = &sum.Bands[0]
 	}
 	resF, resSWR := sum.MinSWRFreq, sum.MinSWR
-	resK := "Best match"
+	resK := i18n.T("Best match")
 	if band != nil && band.DipFreq != nil {
-		resF, resK = *band.DipFreq, "Resonance"
+		resF, resK = *band.DipFreq, i18n.T("Resonance")
 		if band.DipSWR != nil {
 			resSWR = *band.DipSWR
 		}
 	} else if sum.Resonance != nil {
-		resF, resK = sum.Resonance.Freq, "Resonance"
+		resF, resK = sum.Resonance.Freq, i18n.T("Resonance")
 		if v, ok := interpAt(r.Freq, d.SWR, resF); ok {
 			resSWR = v
 		}
 	}
 	figs = append(figs, sheetFig{K: resK, V: mhzF(resF), Sub: "MHz"},
-		sheetFig{K: "SWR there", V: swrF(resSWR), Class: swrClass(resSWR)})
+		sheetFig{K: i18n.T("SWR there"), V: swrF(resSWR), Class: swrClass(resSWR)})
 	centre := resF
 	if band != nil {
 		b := band.Band
@@ -312,34 +313,34 @@ func sheetFigures(r *Result) (figs []sheetFig, verdict, vclass string) {
 		for _, e := range []struct {
 			k string
 			f float64
-		}{{"SWR band centre", centre}, {"SWR low edge", b.Lo}, {"SWR high edge", b.Hi}} {
+		}{{i18n.T("SWR band centre"), centre}, {i18n.T("SWR low edge"), b.Lo}, {i18n.T("SWR high edge"), b.Hi}} {
 			if fg, ok := swrAt(e.f); ok {
 				fg.K = e.k
 				figs = append(figs, fg)
 			} else {
-				figs = append(figs, sheetFig{K: e.k, V: "–", Sub: "outside sweep"})
+				figs = append(figs, sheetFig{K: e.k, V: "–", Sub: i18n.T("outside sweep")})
 			}
 		}
-		figs = append(figs, sheetFig{K: "Worst in band", V: swrF(band.WorstSWR), Sub: "@ " + mhzF(band.WorstSWRFreq) + " MHz", Class: swrClass(band.WorstSWR)},
-			sheetFig{K: "Return loss", V: fmt.Sprintf("%.1f", band.WorstRL), Sub: "dB, worst in band"},
-			sheetFig{K: "Mismatch loss", V: fmt.Sprintf("%.2f", band.WorstML), Sub: "dB, worst in band"})
-		verdict, vclass = verdictLabel[band.Verdict], verdictClass(band.Verdict)
+		figs = append(figs, sheetFig{K: i18n.T("Worst in band"), V: swrF(band.WorstSWR), Sub: "@ " + mhzF(band.WorstSWRFreq) + " MHz", Class: swrClass(band.WorstSWR)},
+			sheetFig{K: i18n.T("Return loss"), V: fmt.Sprintf("%.1f", band.WorstRL), Sub: i18n.T("dB, worst in band")},
+			sheetFig{K: i18n.T("Mismatch loss"), V: fmt.Sprintf("%.2f", band.WorstML), Sub: i18n.T("dB, worst in band")})
+		verdict, vclass = verdictText(band.Verdict), verdictClass(band.Verdict)
 		if verdict == "" {
-			verdict = "N/A"
+			verdict = i18n.T("N/A")
 		}
 	} else {
-		figs = append(figs, sheetFig{K: "Return loss", V: fmt.Sprintf("%.1f", sum.BestRL), Sub: "dB at best match"},
-			sheetFig{K: "Mismatch loss", V: fmt.Sprintf("%.2f", sum.MLAtMin), Sub: "dB at best match"})
-		verdict, vclass = "N/A", "na"
+		figs = append(figs, sheetFig{K: i18n.T("Return loss"), V: fmt.Sprintf("%.1f", sum.BestRL), Sub: i18n.T("dB at best match")},
+			sheetFig{K: i18n.T("Mismatch loss"), V: fmt.Sprintf("%.2f", sum.MLAtMin), Sub: i18n.T("dB at best match")})
+		verdict, vclass = i18n.T("N/A"), "na"
 	}
-	figs = append(figs, sheetFig{K: "SWR < 2 bandwidth", V: reportFuncs["bw"].(func(rf.Bandwidth) string)(sum.BW2)})
+	figs = append(figs, sheetFig{K: i18n.T("SWR < 2 bandwidth"), V: reportFuncs["bw"].(func(rf.Bandwidth) string)(sum.BW2)})
 	if rr, ok := interpAt(r.Freq, d.R, centre); ok {
 		xx, _ := interpAt(r.Freq, d.X, centre)
-		figs = append(figs, sheetFig{K: "Z at " + mhzF(centre) + " MHz", V: reportFuncs["z"].(func(float64, float64) string)(rr, xx)})
+		figs = append(figs, sheetFig{K: i18n.T("Z at %s MHz", mhzF(centre)), V: reportFuncs["z"].(func(float64, float64) string)(rr, xx)})
 	}
-	figs = append(figs, sheetFig{K: "Q (estimated)", V: reportFuncs["q"].(func(float64) string)(sum.Q)})
+	figs = append(figs, sheetFig{K: i18n.T("Q (estimated)"), V: reportFuncs["q"].(func(float64) string)(sum.Q)})
 	if rf.Suspect(sum.Warnings) && band != nil {
-		verdict, vclass = "CHECK", "na"
+		verdict, vclass = i18n.T("CHECK"), "na"
 	}
 	return figs, verdict, vclass
 }
@@ -350,7 +351,7 @@ func (s *Server) buildSheet(id string, a AntennaInfo) ([]byte, *HistoryEntry, er
 	r := s.last
 	if r == nil {
 		s.mu.Unlock()
-		return nil, nil, errors.New("no sweep yet: sweep the antenna first")
+		return nil, nil, errors.New(i18n.T("no sweep yet: sweep the antenna first"))
 	}
 	var entry *HistoryEntry
 	if r.Tune == nil {
@@ -368,7 +369,7 @@ func (s *Server) buildSheet(id string, a AntennaInfo) ([]byte, *HistoryEntry, er
 	if s.info != nil {
 		d.Device, d.Firmware, d.Simulated = s.info.Model, s.info.Version, s.info.Mock
 		if s.info.Experimental {
-			d.Device += " (experimental driver)"
+			d.Device += " " + i18n.T("(experimental driver)")
 		}
 		if s.info.Fork != "" {
 			d.Firmware += " · " + s.info.Fork
@@ -376,34 +377,34 @@ func (s *Server) buildSheet(id string, a AntennaInfo) ([]byte, *HistoryEntry, er
 	}
 	d.CalState, d.CalOK = s.calNoteLocked(r)
 	if !r.CalApplied && r.Source == nil {
-		d.CalState = "NOT CALIBRATED: figures include the cable and the VNA's own errors"
+		d.CalState = i18n.T("NOT CALIBRATED: figures include the cable and the VNA's own errors")
 	}
-	label := "Custom sweep"
+	label := i18n.T("Custom sweep")
 	if p, ok := s.profile(r.Config.Profile); ok {
-		label = p.Label + " MHz profile"
+		label = i18n.T("%s MHz profile", p.Label)
 		if p.Identify {
-			label = p.Label + " sweep"
+			label = i18n.T("%s sweep", p.Label)
 		}
 	}
-	d.Sweep = fmt.Sprintf("%s · %s · %d points · swept %s", label, mhzRange(r.Config.Start, r.Config.Stop), len(r.Freq), r.Time.Format("2006-01-02 15:04:05"))
+	d.Sweep = i18n.T("%s · %s · %d points · swept %s", label, mhzRange(r.Config.Start, r.Config.Stop), len(r.Freq), r.Time.Format("2006-01-02 15:04:05"))
 	if src := r.Source; src != nil {
 		d.File = src.File
-		d.Device, d.Firmware, d.Simulated = "– (opened from a file)", "–", false
-		d.Sweep = fmt.Sprintf("%s · %s · %s · %d points · opened %s", fileLabel(src), src.Format, mhzRange(r.Config.Start, r.Config.Stop), len(r.Freq), r.Time.Format("2006-01-02 15:04:05"))
+		d.Device, d.Firmware, d.Simulated = i18n.T("– (opened from a file)"), "–", false
+		d.Sweep = i18n.T("%s · %s · %s · %d points · opened %s", fileLabel(src), src.Format, mhzRange(r.Config.Start, r.Config.Stop), len(r.Freq), r.Time.Format("2006-01-02 15:04:05"))
 		for _, n := range src.Notes {
 			d.Sweep += " · " + n
 		}
 	}
 	if r.AvgN > 1 {
-		d.Sweep += fmt.Sprintf(" · average of %d", r.AvgN)
+		d.Sweep += " · " + i18n.T("average of %d", r.AvgN)
 	}
 	d.Figs, d.Verdict, d.VClass = sheetFigures(r)
 	d.Ref = r.Ref
 	d.Limit, d.Good = r.Config.Accept.Limit(), r.Config.Accept.GoodLimit()
 	if r.Accept != nil {
-		d.Criteria = "Acceptance: " + r.Accept.Window.Text
+		d.Criteria = i18n.T("Acceptance: %s", r.Accept.Window.Text)
 	} else {
-		d.Criteria = fmt.Sprintf("Acceptance: band SWR < %.1f", d.Limit)
+		d.Criteria = i18n.T("Acceptance: band SWR < %.1f", d.Limit)
 	}
 	if r.Multi != nil {
 		d.Multi = r.Multi.Text
@@ -413,8 +414,8 @@ func (s *Server) buildSheet(id string, a AntennaInfo) ([]byte, *HistoryEntry, er
 	} else {
 		d.Setup = a.Setup
 	}
-	if d.Verdict == "CHECK" {
-		d.VNote = "measurement warning, see below"
+	if d.Verdict == i18n.T("CHECK") {
+		d.VNote = i18n.T("measurement warning, see below")
 	}
 	ref := s.refs[r.Config.Profile]
 	if r.Source != nil {
@@ -458,8 +459,8 @@ func (s *Server) buildSheet(id string, a AntennaInfo) ([]byte, *HistoryEntry, er
 	// sheet stays one page.
 	swrH := math.Max(40, 50-finePrintMm(a.PhotoCaption, a.LinkNote))
 	d.SWR = svgPlot{Wmm: 190, Hmm: swrH, Freq: r.Freq, Series: swrSeries, YMin: 1, YMax: maxSWR, YTicks: niceTicks(1, maxSWR, 4),
-		YFmt: func(v float64) string { return fmt.Sprintf("%g", v) }, YUnit: "SWR", Bands: r.Config.Bands, HLines: thr, Marks: marks,
-		Title: "SWR", Class: "swr"}.render()
+		YFmt: func(v float64) string { return fmt.Sprintf("%g", v) }, YUnit: i18n.T("SWR"), Bands: r.Config.Bands, HLines: thr, Marks: marks,
+		Title: i18n.T("SWR"), Class: "swr"}.render()
 	lo := -30.0
 	for _, v := range r.Derived.S11dB {
 		lo = math.Min(lo, v)
@@ -467,28 +468,28 @@ func (s *Server) buildSheet(id string, a AntennaInfo) ([]byte, *HistoryEntry, er
 	lo = math.Max(-50, math.Floor(lo/10)*10)
 	d.RL = svgPlot{Wmm: 136, Hmm: 33, Freq: r.Freq, Series: rlSeries, YMin: lo, YMax: 0, YTicks: niceTicks(lo, 0, 3),
 		YFmt: func(v float64) string { return fmt.Sprintf("%g", v) }, YUnit: "dB", Bands: r.Config.Bands,
-		HLines: []svgHLine{{Y: -rlOfSWR(d.Limit), Label: "SWR " + fmtG(d.Limit), Dash: "9 5"}}, Title: "Return loss (S11)", Class: "rl"}.render()
+		HLines: []svgHLine{{Y: -rlOfSWR(d.Limit), Label: i18n.T("SWR %s", fmtG(d.Limit)), Dash: "9 5"}}, Title: i18n.T("Return loss (S11)"), Class: "rl"}.render()
 	d.Z = impedancePlotWith(r, 136, 33, ref)
 	d.Smith = smithSVG(r, 52, ref)
-	d.Legend = []string{"— measured"}
+	d.Legend = []string{i18n.T("— measured")}
 	if ref != nil {
-		d.Legend = append(d.Legend, "- - REF "+ref.Time.Format("15:04:05"))
+		d.Legend = append(d.Legend, i18n.T("- - REF %s", ref.Time.Format("15:04:05")))
 	}
 	if holdN > 0 {
-		d.Legend = append(d.Legend, fmt.Sprintf("··· HOLD min / max over %d position(s)", holdN))
+		d.Legend = append(d.Legend, i18n.T("··· HOLD min / max over %d position(s)", holdN))
 	}
 	if len(r.Config.Bands) > 0 {
-		d.Legend = append(d.Legend, "shaded: "+r.Config.Bands[0].Name+" MHz band")
+		d.Legend = append(d.Legend, i18n.T("shaded: %s MHz band", r.Config.Bands[0].Name))
 	}
 
-	for _, kv := range []reportKV{{"Connector", a.Connector}, {"Ground plane / mounting", a.Ground}, {"Feed cable", a.Cable},
-		{"Maker / source", a.Maker}, {"Owner / location", a.Owner}} {
+	for _, kv := range []reportKV{{i18n.T("Connector"), a.Connector}, {i18n.T("Ground plane / mounting"), a.Ground}, {i18n.T("Feed cable"), a.Cable},
+		{i18n.T("Maker / source"), a.Maker}, {i18n.T("Owner / location"), a.Owner}} {
 		if kv.V != "" {
 			d.Details = append(d.Details, kv)
 		}
 	}
 	if a.LengthMm > 0 {
-		d.Details = append([]reportKV{{"Physical length", fmt.Sprintf("%g mm", a.LengthMm)}}, d.Details...)
+		d.Details = append([]reportKV{{i18n.T("Physical length"), fmt.Sprintf("%g mm", a.LengthMm)}}, d.Details...)
 	}
 	if t, err := s.store.LoadTrim(a.Name); err == nil && len(t.Entries) > 0 {
 		e := t.Entries
@@ -519,7 +520,7 @@ func (s *Server) hSheet(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxPhotoBytes+(64<<10)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		writeErr(w, 400, fmt.Errorf("bad JSON: %w", err))
+		writeErr(w, 400, fmt.Errorf("%s: %w", i18n.T("bad JSON"), err))
 		return
 	}
 	a := req.Antenna
@@ -564,7 +565,7 @@ func (s *Server) hSheet(w http.ResponseWriter, r *http.Request) {
 // limitLines are the SWR plot's threshold lines: the band SWR limit and the
 // GOOD threshold (2 and 1.5 by default).
 func limitLines(a rf.Acceptance) []svgHLine {
-	return []svgHLine{{Y: a.Limit(), Label: "SWR " + fmtG(a.Limit()), Dash: "9 5"}, {Y: a.GoodLimit(), Label: "SWR " + fmtG(a.GoodLimit()), Dash: "2 4"}}
+	return []svgHLine{{Y: a.Limit(), Label: i18n.T("SWR %s", fmtG(a.Limit())), Dash: "9 5"}, {Y: a.GoodLimit(), Label: i18n.T("SWR %s", fmtG(a.GoodLimit())), Dash: "2 4"}}
 }
 
 func fmtG(v float64) string { return strconv.FormatFloat(math.Round(v*100)/100, 'f', -1, 64) }

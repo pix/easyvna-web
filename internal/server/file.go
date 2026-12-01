@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -58,7 +59,7 @@ func (s *Server) hFile(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxFileBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
-		writeErr(w, 400, fmt.Errorf("bad request (file too large?): %w", err))
+		writeErr(w, 400, fmt.Errorf("%s: %w", i18n.T("bad request (file too large?)"), err))
 		return
 	}
 	name := path.Base(strings.ReplaceAll(strings.TrimSpace(req.Name), "\\", "/"))
@@ -76,12 +77,12 @@ func (s *Server) hFile(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.tune != nil {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("close TUNE first, then open the file"))
+		writeErr(w, 409, errors.New(i18n.T("close TUNE first, then open the file")))
 		return
 	}
 	if s.compareOn {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("close COMPARE first, then open the file"))
+		writeErr(w, 409, errors.New(i18n.T("close COMPARE first, then open the file")))
 		return
 	}
 	s.continuous.Store(false)
@@ -107,4 +108,4 @@ func (s *Server) hFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // fileLabel is how a file measurement is named in reports and sheets.
-func fileLabel(src *FileSource) string { return "File " + src.File + " (not live)" }
+func fileLabel(src *FileSource) string { return i18n.T("File %s (not live)", src.File) }

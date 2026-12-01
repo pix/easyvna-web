@@ -2,11 +2,11 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -94,10 +94,10 @@ func (s *Server) setupAddLocked(step string, res *Result, sweeps [][]complex128)
 		target = res.Summary.MinSWRFreq
 	}
 	if step != "A" && (s.setup == nil || s.setup.a == nil) {
-		return errors.New("capture step A (hands off) first")
+		return errors.New(i18n.T("capture step A (hands off) first"))
 	}
 	if step != "A" && s.setup.profile != prof {
-		return fmt.Errorf("step A was measured on the %s profile: measure step A again on this one", s.setup.profile)
+		return errors.New(i18n.T("step A was measured on the %s profile: measure step A again on this one", s.setup.profile))
 	}
 	ti := rf.Tune(res.Freq, res.Derived, target)
 	c := &rf.SetupCapture{Step: step, Time: res.Time.Format("15:04:05"), N: len(sweeps), Found: ti.Found, ResFreq: ti.ResFreq,
@@ -180,7 +180,7 @@ func (s *Server) hSetup(w http.ResponseWriter, r *http.Request) {
 // versions in the simulator) (mock only).
 func (s *Server) hMockAction(w http.ResponseWriter, r *http.Request) {
 	if s.opt.MockAction == nil {
-		writeErr(w, 404, errors.New("not in mock mode"))
+		writeErr(w, 404, errors.New(i18n.T("not in mock mode")))
 		return
 	}
 	var req struct {
@@ -193,7 +193,7 @@ func (s *Server) hMockAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Action == "trim" {
 		if s.opt.MockCut == nil || req.Mm == 0 || math.IsNaN(req.Mm) || math.Abs(req.Mm) > 20 {
-			writeErr(w, 400, errors.New("trim: give mm (up to 20, + shortens)"))
+			writeErr(w, 400, errors.New(i18n.T("trim: give mm (up to 20, + shortens)")))
 			return
 		}
 		s.opt.MockCut(req.Mm)

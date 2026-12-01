@@ -2,12 +2,12 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -46,17 +46,17 @@ func (t *TrimSession) predict() {
 func (s *Server) currentResonanceLocked(target float64) (f, swrRes, swrTarget float64, err error) {
 	last := s.last
 	if last == nil {
-		return 0, 0, 0, errors.New("no sweep yet")
+		return 0, 0, 0, errors.New(i18n.T("no sweep yet"))
 	}
 	if last.Tune != nil && last.Tune.Target == target {
 		if !last.Tune.Found {
-			return 0, 0, 0, errors.New("no resonance in view yet: wait until TUNE has found it")
+			return 0, 0, 0, errors.New(i18n.T("no resonance in view yet: wait until TUNE has found it"))
 		}
 		return last.Tune.ResFreq, last.Tune.SWRAtRes, last.Tune.SWRAtTarget, nil
 	}
 	ti := rf.Tune(last.Freq, last.Derived, target)
 	if !ti.Found {
-		return 0, 0, 0, errors.New("no resonance found near the target in the last sweep")
+		return 0, 0, 0, errors.New(i18n.T("no resonance found near the target in the last sweep"))
 	}
 	return ti.ResFreq, ti.SWRAtRes, ti.SWRAtTarget, nil
 }
@@ -117,11 +117,11 @@ func (s *Server) hTrimLog(w http.ResponseWriter, r *http.Request) {
 		e.CutMm = *req.CutMm
 		e.LengthMm = t.Entries[len(t.Entries)-1].LengthMm - *req.CutMm
 	default:
-		writeErr(w, 400, errors.New("enter the element length (mm) for the first entry, then the cut after each trim"))
+		writeErr(w, 400, errors.New(i18n.T("enter the element length (mm) for the first entry, then the cut after each trim")))
 		return
 	}
 	if e.LengthMm <= 0 || e.LengthMm > 1e5 || math.IsNaN(e.LengthMm) {
-		writeErr(w, 400, fmt.Errorf("length %.1f mm is not plausible", e.LengthMm))
+		writeErr(w, 400, errors.New(i18n.T("length %.1f mm is not plausible", e.LengthMm)))
 		return
 	}
 	if e.CutMm != 0 && s.opt.MockCut != nil {
@@ -160,7 +160,7 @@ func (s *Server) hTrimUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(t.Entries) == 0 {
-		writeErr(w, 409, errors.New("log is empty"))
+		writeErr(w, 409, errors.New(i18n.T("log is empty")))
 		return
 	}
 	t.Entries = t.Entries[:len(t.Entries)-1]
@@ -178,7 +178,7 @@ func (s *Server) hTrimTarget(w http.ResponseWriter, r *http.Request) {
 		Target float64 `json:"target"`
 	}
 	if err := readJSON(r, &req); err != nil || req.Target <= 0 {
-		writeErr(w, 400, errors.New("target must be > 0"))
+		writeErr(w, 400, errors.New(i18n.T("target must be > 0")))
 		return
 	}
 	t, err := s.store.LoadTrim(r.PathValue("name"))

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -154,11 +155,11 @@ func stripSummary(v BatchView) (mean, half float64, label string, ok bool) {
 	mean = v.Target + sm.BiasHz
 	switch {
 	case sm.NRes < 3:
-		return mean, 0, fmt.Sprintf("mean %s MHz (n = %d)", mhzF(mean), sm.NRes), true
+		return mean, 0, i18n.T("mean %s MHz (n = %d)", mhzF(mean), sm.NRes), true
 	case sm.NRes < firmN:
-		return mean, sm.BiasCIHz, fmt.Sprintf("mean %s ± %.2f MHz (95 %% CI, n = %d)", mhzF(mean), sm.BiasCIHz/1e6, sm.NRes), true
+		return mean, sm.BiasCIHz, i18n.T("mean %s ± %.2f MHz (95 %% CI, n = %d)", mhzF(mean), sm.BiasCIHz/1e6, sm.NRes), true
 	}
-	return mean, sm.SigmaHz, fmt.Sprintf("mean %s ± σ %.2f MHz (n = %d)", mhzF(mean), sm.SigmaHz/1e6, sm.NRes), true
+	return mean, sm.SigmaHz, i18n.T("mean %s ± σ %.2f MHz (n = %d)", mhzF(mean), sm.SigmaHz/1e6, sm.NRes), true
 }
 
 // stripWindow is the acceptance window as absolute frequencies.
@@ -168,12 +169,12 @@ func stripWindow(v BatchView) (lo, hi float64, label string, ok bool) {
 	switch {
 	case w.Mode == rf.TolAuto && w.Hz > 0 && sm.OffMin < 0 && sm.OffMax > 0:
 		lo, hi = v.Target+sm.OffMin, v.Target+sm.OffMax
-		label = fmt.Sprintf("Auto window %s to +%.2f MHz", signed2(sm.OffMin/1e6), sm.OffMax/1e6)
+		label = i18n.T("Auto window %s to +%.2f MHz", signed2(sm.OffMin/1e6), sm.OffMax/1e6)
 	case w.Hz > 0:
 		lo, hi = v.Target-w.Hz, v.Target+w.Hz
-		label = fmt.Sprintf("window ± %.2f MHz", w.Hz/1e6)
+		label = i18n.T("window ± %.2f MHz", w.Hz/1e6)
 		if w.Mode == rf.TolAuto {
-			label = "Auto window " + label[len("window "):]
+			label = i18n.T("Auto window ± %.2f MHz", w.Hz/1e6)
 		}
 	default:
 		return 0, 0, "", false
@@ -224,17 +225,17 @@ func spreadLayout(v BatchView, wmm float64) (string, []textBox, float64, float64
 
 	c := &stripCanvas{W: W} // the <svg> header is added at the end, when the height is known
 	y := 13.0
-	tol := "window " + sm.Window.Short
+	tol := i18n.T("window %s", sm.Window.Short)
 	if !wok {
-		tol = "no acceptance window"
+		tol = i18n.T("no acceptance window")
 	}
-	c.text(l, y, stripFS+1, "start", svgInk, "700", fmt.Sprintf("Resonance of each antenna · target %s MHz · %s", mhzF(v.Target), tol))
+	c.text(l, y, stripFS+1, "start", svgInk, "700", i18n.T("Resonance of each antenna · target %s MHz · %s", mhzF(v.Target), tol))
 	// (a) band bracket
 	y += 8
 	bandY := 0.0 // baseline of the band's label (the window label may share it)
 	if band.Valid() {
 		a, z := fx(band.Lo), fx(band.Hi)
-		label := fmt.Sprintf("%s band %s–%s MHz", band.Name, mhzF(band.Lo), mhzF(band.Hi))
+		label := i18n.T("%s band %s–%s MHz", band.Name, mhzF(band.Lo), mhzF(band.Hi))
 		ly := y + 9
 		bandY = ly
 		cx := (a + z) / 2
@@ -465,12 +466,12 @@ func spreadLayout(v BatchView, wmm float64) (string, []textBox, float64, float64
 	y = ty + 6
 	// Legend (wraps).
 	type item struct{ shape, text string }
-	items := []item{{"tuned", "tuned (± " + fmt.Sprintf("%.2f", sm.AimHz/1e6) + " MHz aim)"}, {"ok", "OK: band covered"}, {"shorten", "shorten"},
-		{"lengthen", "lengthen"}, {"bad", "bad / no resonance"}, {"ring", "statistical outlier"}, {"win", "acceptance window"}}
+	items := []item{{"tuned", i18n.T("tuned (± %.2f MHz aim)", sm.AimHz/1e6)}, {"ok", i18n.T("OK: band covered")}, {"shorten", i18n.T("shorten")},
+		{"lengthen", i18n.T("lengthen")}, {"bad", i18n.T("bad / no resonance")}, {"ring", i18n.T("statistical outlier")}, {"win", i18n.T("acceptance window")}}
 	if sm.AimHz > 0 && (!wok || math.Abs(sm.Window.Hz-sm.AimHz) > 1e3) {
-		items = append(items, item{"aim", "TUNE aim"})
+		items = append(items, item{"aim", i18n.T("TUNE aim")})
 	}
-	items = append(items, item{"mean", "lot mean"})
+	items = append(items, item{"mean", i18n.T("lot mean")})
 	lx, ly := l, y+12
 	for _, it := range items {
 		w := 18 + textW(it.text, stripFS) + 10
@@ -494,6 +495,6 @@ func spreadLayout(v BatchView, wmm float64) (string, []textBox, float64, float64
 		lx += w
 	}
 	H := math.Ceil(ly + 5)
-	head := fmt.Sprintf(`<svg class="plot spread" viewBox="0 0 %.0f %.0f" width="%.1fmm" height="%.1fmm" role="img" aria-label="Resonance of each antenna" font-family="Helvetica, Arial, sans-serif">`, W, H, wmm, H/4)
+	head := fmt.Sprintf(`<svg class="plot spread" viewBox="0 0 %.0f %.0f" width="%.1fmm" height="%.1fmm" role="img" aria-label="%s" font-family="Helvetica, Arial, sans-serif">`, W, H, wmm, H/4, esc(i18n.T("Resonance of each antenna")))
 	return head + c.sb.String() + `</svg>`, c.boxes, W, H
 }

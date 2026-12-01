@@ -47,8 +47,9 @@ func repoInputs(t *testing.T) Inputs {
 	if err := json.Unmarshal(manifest, &m); err != nil {
 		t.Fatal(err)
 	}
+	i18n := append(append(read("web/static/i18n.js"), '\n'), read("web/static/i18n-fr.js")...)
 	return Inputs{IndexHTML: read("web/static/index.html"), StyleCSS: read("web/static/style.css"), AppJS: read("web/static/app.js"),
-		FlasherJS: read("web/static/flasher.js"), FlasherCSS: read("web/static/flasher.css"),
+		I18nJS: i18n, FlasherJS: read("web/static/flasher.js"), FlasherCSS: read("web/static/flasher.css"),
 		FirmwareManifest: manifest, Firmware: read("web/static/firmware/" + m.File),
 		HostCSS: read("web/browser/host.css"), HostJS: read("web/browser/host.js"),
 		WasmExecJS: []byte("globalThis.Go = class {};\n"), Wasm: wasm, Version: "v9.9.9-test"}
@@ -77,12 +78,16 @@ func TestBuildRoundTrip(t *testing.T) {
 		t.Fatal("page rebuilt from its blocks differs from the file")
 	}
 	if texts["ev-app"] != lf(in.AppJS) || texts["ev-host"] != lf(in.HostJS) || texts["ev-css"] != lf(in.StyleCSS) ||
-		texts["ev-flasher"] != lf(in.FlasherJS) || texts["ev-flashcss"] != lf(in.FlasherCSS) {
+		texts["ev-flasher"] != lf(in.FlasherJS) || texts["ev-flashcss"] != lf(in.FlasherCSS) || texts["ev-i18n"] != lf(in.I18nJS) {
 		t.Fatal("blocks are not verbatim copies of the sources")
 	}
 	// flasher.js runs before app.js (host.js runs them in block order).
 	if strings.Index(p, `id="ev-flasher"`) > strings.Index(p, `id="ev-app"`) {
 		t.Error("flasher block after the app block")
+	}
+	// i18n.js runs before host.js, which uses T().
+	if i := strings.Index(p, `id="ev-i18n"`); i < 0 || i > strings.Index(p, `id="ev-host"`) {
+		t.Error("i18n block missing or after the host block")
 	}
 	// The bundled firmware round-trips and its manifest is kept.
 	fz, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(texts["ev-fw"], "\n", ""))
@@ -98,7 +103,7 @@ func TestBuildRoundTrip(t *testing.T) {
 		t.Fatalf("firmware manifest block: %v %+v", err, m)
 	}
 	body := texts["ev-body"]
-	if strings.Contains(body, "app.js") || strings.Contains(body, "flasher.js") || !strings.Contains(body, `id="fwView"`) || strings.Contains(body, "<!--") || !strings.Contains(body, `id="btnConnect"`) {
+	if strings.Contains(body, "app.js") || strings.Contains(body, "flasher.js") || strings.Contains(body, "i18n") || !strings.Contains(body, `id="fwView"`) || strings.Contains(body, "<!--") || !strings.Contains(body, `id="btnConnect"`) {
 		t.Fatal("UI body not extracted as expected")
 	}
 	zb, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(texts["ev-wasm"], "\n", ""))
@@ -136,6 +141,7 @@ func TestBuildCRLF(t *testing.T) {
 		return bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
 	}
 	w := in
+	w.I18nJS = crlf(in.I18nJS)
 	w.IndexHTML, w.StyleCSS, w.AppJS, w.HostCSS, w.HostJS, w.WasmExecJS, w.FlasherJS, w.FlasherCSS, w.FirmwareManifest =
 		crlf(in.IndexHTML), crlf(in.StyleCSS), crlf(in.AppJS), crlf(in.HostCSS), crlf(in.HostJS), crlf(in.WasmExecJS), crlf(in.FlasherJS), crlf(in.FlasherCSS), crlf(in.FirmwareManifest)
 	got, err := Build(w)
@@ -163,6 +169,7 @@ func TestBuildRejects(t *testing.T) {
 		"comment in js":  func(in *Inputs) { in.HostJS = []byte("var s = '<!--';") },
 		"end tag in css": func(in *Inputs) { in.StyleCSS = []byte("a{} </style>") },
 		"no flasher.js":  func(in *Inputs) { in.FlasherJS = nil },
+		"no i18n.js":     func(in *Inputs) { in.I18nJS = nil },
 		"damaged firmware": func(in *Inputs) {
 			in.Firmware = append([]byte(nil), in.Firmware...)
 			in.Firmware[100] ^= 1

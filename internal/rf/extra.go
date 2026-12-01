@@ -1,9 +1,10 @@
 package rf
 
 import (
-	"fmt"
 	"math"
 	"sort"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // MismatchLoss returns the mismatch loss in dB, -10·log10(1-|Γ|²): the
@@ -65,19 +66,19 @@ func Detect(freq []float64, d Derived) []Warning {
 	gMed := percentile(d.GammaMag, 0.5)
 	switch {
 	case gMed > 1.04:
-		out = append(out, Warning{Code: "calcheck", Level: "bad", Title: "Reflection above 1",
-			Text: "|Γ| is above 1 across the sweep: the calibration does not match this setup (other cable, other range, or stale cal). Recalibrate this profile."})
+		out = append(out, Warning{Code: "calcheck", Level: "bad", Title: i18n.T("Reflection above 1"),
+			Text: i18n.T("|Γ| is above 1 across the sweep: the calibration does not match this setup (other cable, other range, or stale cal). Recalibrate this profile.")})
 	case gLow > 0.9:
-		out = append(out, Warning{Code: "open", Level: "bad", Title: "No antenna?",
-			Text: "|Γ| ≈ 1 everywhere: open or shorted cable, nothing connected, or a broken connector."})
+		out = append(out, Warning{Code: "open", Level: "bad", Title: i18n.T("No antenna?"),
+			Text: i18n.T("|Γ| ≈ 1 everywhere: open or shorted cable, nothing connected, or a broken connector.")})
 	}
 	span := freq[n-1] - freq[0]
 	// Nothing connected already explains a |Γ| at 1 (slightly over it here and there): no second
 	// "calibration does not match" warning for an open or shorted cable.
 	if gMed <= 1.04 && gLow <= 0.9 && span > 0 {
 		if lo, hi, k := overUnityRun(freq, d); k >= calOverPoints && 100*(hi-lo)/span >= calOverSpanPct {
-			out = append(out, Warning{Code: "calmismatch", Level: "bad", Title: "Calibration does not match this setup",
-				Text: fmt.Sprintf("|Γ| is above 1 from %.1f to %.1f MHz, which an antenna cannot do: the calibration was made with another cable or adapter, for another range, or is stale. Recalibrate at the end of the cable you measure with.", lo/1e6, hi/1e6)})
+			out = append(out, Warning{Code: "calmismatch", Level: "bad", Title: i18n.T("Calibration does not match this setup"),
+				Text: i18n.T("|Γ| is above 1 from %.1f to %.1f MHz, which an antenna cannot do: the calibration was made with another cable or adapter, for another range, or is stale. Recalibrate at the end of the cable you measure with.", lo/1e6, hi/1e6)})
 		}
 	}
 	if w := StepWarning(FindSteps(freq, d)); w != nil {
@@ -94,8 +95,8 @@ func Detect(freq []float64, d Derived) []Warning {
 			absX[i] = math.Abs(x)
 		}
 		if swr90 < 2.2 && swr90-swr10 < 0.8 && percentile(absX, 0.9) < 30 {
-			out = append(out, Warning{Code: "lossy", Level: "warn", Title: "Looks lossy / resistive (fake?)",
-				Text: "SWR is low and flat across a wide sweep with almost no reactance swing. A real antenna is only matched near resonance: this behaves like a resistor or a very lossy antenna."})
+			out = append(out, Warning{Code: "lossy", Level: "warn", Title: i18n.T("Looks lossy / resistive (fake?)"),
+				Text: i18n.T("SWR is low and flat across a wide sweep with almost no reactance swing. A real antenna is only matched near resonance: this behaves like a resistor or a very lossy antenna.")})
 		}
 	}
 	return out

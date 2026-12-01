@@ -8,8 +8,8 @@ import "html/template"
 // 261 mm of content height with these margins). With #print in the URL
 // it opens the print dialog by itself.
 const sheetHTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.A.Name}}: antenna sheet</title>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t "%s: antenna sheet" .A.Name}}</title>
 <style>
 @page { margin: 9mm 10mm; }
 :root { color-scheme: light; --ink: #1a1a1a; --ink2: #444; --muted: #6b6b6b; --line: #d4d4d0; --soft: #f4f4f1;
@@ -96,55 +96,55 @@ td.num, th.num { text-align: right; }
 
 <header class="sh">
   <div>
-    <div class="kicker">Antenna sheet{{if .Simulated}}<span class="sim">SIMULATED DATA</span>{{end}}{{if .File}}<span class="sim">FROM FILE · NOT LIVE</span>{{end}}</div>
+    <div class="kicker">{{t "Antenna sheet"}}{{if .Simulated}}<span class="sim">{{t "SIMULATED DATA"}}</span>{{end}}{{if .File}}<span class="sim">{{t "FROM FILE · NOT LIVE"}}</span>{{end}}</div>
     <h1>{{.A.Name}}</h1>
-    <div class="what">{{if .A.Type}}{{.A.Type}}{{else}}antenna{{end}}{{if .A.Band}} · {{.A.Band}}{{end}}</div>
+    <div class="what">{{if .A.Type}}{{.A.Type}}{{else}}{{t "antenna"}}{{end}}{{if .A.Band}} · {{.A.Band}}{{end}}</div>
     <dl class="meta">
-      <dt>Date</dt><dd>{{time .Generated}}</dd>
-      <dt>Device</dt><dd>{{if .Device}}{{.Device}}{{else}}–{{end}}</dd>
-      <dt>Sheet</dt><dd>{{.ID}}</dd>
-      <dt>Firmware</dt><dd>{{if .Firmware}}{{.Firmware}}{{else}}–{{end}}</dd>
-      <dt>Sweep</dt><dd style="grid-column: span 3">{{.Sweep}}</dd>
-      <dt>Calibration</dt><dd style="grid-column: span 3" class="{{if .CalOK}}calok{{else}}calbad{{end}}">{{.CalState}}</dd>
+      <dt>{{t "Date"}}</dt><dd>{{time .Generated}}</dd>
+      <dt>{{t "Device"}}</dt><dd>{{if .Device}}{{.Device}}{{else}}–{{end}}</dd>
+      <dt>{{t "Sheet"}}</dt><dd>{{.ID}}</dd>
+      <dt>{{t "Firmware"}}</dt><dd>{{if .Firmware}}{{.Firmware}}{{else}}–{{end}}</dd>
+      <dt>{{t "Sweep"}}</dt><dd style="grid-column: span 3">{{.Sweep}}</dd>
+      <dt>{{t "Calibration"}}</dt><dd style="grid-column: span 3" class="{{if .CalOK}}calok{{else}}calbad{{end}}">{{.CalState}}</dd>
     </dl>
   </div>
-  {{if or .A.Photo .QR}}<div class="side"><div class="siderow">{{if .A.Photo}}<div class="pbox"><div class="photo"><img src="{{.A.Photo | photo}}" alt="Photo of {{.A.Name}}"></div></div>{{end}}{{if .QR}}<div class="qrbox">{{.QR}}<a class="link" href="{{.A.Link}}" target="_blank" rel="noopener noreferrer">{{.LinkText}}</a></div>{{end}}</div></div>{{end}}
+  {{if or .A.Photo .QR}}<div class="side"><div class="siderow">{{if .A.Photo}}<div class="pbox"><div class="photo"><img src="{{.A.Photo | photo}}" alt="{{t "Photo of %s" .A.Name}}"></div></div>{{end}}{{if .QR}}<div class="qrbox">{{.QR}}<a class="link" href="{{.A.Link}}" target="_blank" rel="noopener noreferrer">{{.LinkText}}</a></div>{{end}}</div></div>{{end}}
 </header>
 
 {{range .Warnings}}<div class="warn"><b>{{.Title}}</b>: {{.Text}}</div>{{end}}
 
-<section class="kf" aria-label="Key figures">
-  <div class="verdict {{.VClass}}"><b>{{.Verdict}}</b><span>{{if .VNote}}{{.VNote}}{{else}}PASS = worst in-band SWR &lt; {{g .Good}}, OK &lt; {{g .Limit}}{{end}}</span></div>
+<section class="kf" aria-label="{{t "Key figures"}}">
+  <div class="verdict {{.VClass}}"><b>{{.Verdict}}</b><span>{{if .VNote}}{{.VNote}}{{else}}{{t "PASS = worst in-band SWR < %s, OK < %s" (g .Good) (g .Limit)}}{{end}}</span></div>
   <div class="figs">{{range .Figs}}<div class="fig {{.Class}}"><i>{{.K}}</i><b{{if gt (len .V) 9}} class="long"{{end}}>{{.V}}</b>{{if .Sub}}<small>{{.Sub}}</small>{{end}}</div>{{end}}</div>
 </section>
 
 <div>{{.SWR}}</div>
 <div class="prow"><div class="stack"><div>{{.RL}}</div><div>{{.Z}}</div></div><div>{{.Smith}}</div></div>
 <div class="legend">{{range .Legend}}<span>{{.}}</span>{{end}}</div>
-<div class="crit"><span class="criteria">{{.Criteria}}</span>{{if .Multi}}<span class="multi"><b>Measurement:</b> {{.Multi}}</span>{{end}}{{with .Setup}}<span class="setupline"><b>Setup check</b> {{.Time.Format "2006-01-02 15:04"}}: {{.Line}}</span>{{end}}</div>
-{{with .Ref}}{{if .Effect}}<div class="drift"><b>Change vs {{refname .}}</b> (per band): {{.Effect}}</div>{{end}}{{end}}
-{{with .Drift}}<div class="drift{{if .Warnings}} dw{{end}}"><b>History:</b> {{.Line}}{{range .Warnings}}{{if ne .Level "info"}} <b>{{.Title}}</b>: {{.Text}}{{end}}{{end}}</div>{{end}}
+<div class="crit"><span class="criteria">{{.Criteria}}</span>{{if .Multi}}<span class="multi"><b>{{t "Measurement:"}}</b> {{.Multi}}</span>{{end}}{{with .Setup}}<span class="setupline"><b>{{t "Setup check"}}</b> {{.Time.Format "2006-01-02 15:04"}}: {{.Line}}</span>{{end}}</div>
+{{with .Ref}}{{if .Effect}}<div class="drift"><b>{{t "Change vs %s" (refname .)}}</b> {{t "(per band):"}} {{.Effect}}</div>{{end}}{{end}}
+{{with .Drift}}<div class="drift{{if .Warnings}} dw{{end}}"><b>{{t "History:"}}</b> {{.Line}}{{range .Warnings}}{{if ne .Level "info"}} <b>{{.Title}}</b>: {{.Text}}{{end}}{{end}}</div>{{end}}
 
 <div class="cols{{if .Trim}} three{{end}}">
   <div>
-    <h3>Details</h3>
+    <h3>{{t "Details"}}</h3>
     {{if .Details}}<table class="kv"><tbody>{{range .Details}}<tr><td>{{.K}}</td><td>{{.V}}</td></tr>{{end}}</tbody></table>{{else}}<p class="muted">–</p>{{end}}
   </div>
   <div>
-    <h3>Notes</h3>
+    <h3>{{t "Notes"}}</h3>
     {{if .A.Notes}}<div class="notes">{{.A.Notes}}</div>{{else}}<p class="muted">–</p>{{end}}
   </div>
   {{if .Trim}}<div>
-    <h3>Trim log{{if .TrimMore}} · last {{len .Trim}} of {{add .TrimMore (len .Trim)}}{{end}}</h3>
-    <table><thead><tr><th class="num">Length</th><th class="num">Cut</th><th class="num">f res</th><th class="num">SWR@tgt</th></tr></thead><tbody>
+    <h3>{{t "Trim log"}}{{if .TrimMore}} · {{t "last %d of %d" (len .Trim) (add .TrimMore (len .Trim))}}{{end}}</h3>
+    <table><thead><tr><th class="num">{{t "Length"}}</th><th class="num">{{t "Cut"}}</th><th class="num">{{t "f res"}}</th><th class="num">{{t "SWR@tgt"}}</th></tr></thead><tbody>
     {{range .Trim}}<tr><td class="num">{{f1 .LengthMm}}</td><td class="num">{{if .CutMm}}{{f1 .CutMm}}{{else}}–{{end}}</td><td class="num">{{mhz .FreqHz}}</td><td class="num">{{swr .SWRAtTarget}}</td></tr>{{end}}
     </tbody></table>
-    <p class="muted" style="margin:.6mm 0 0;font-size:6.8pt">mm · MHz · target {{mhz .TrimTgt}} MHz{{with .TrimNext}} · next: {{if gt .CutMm 0.15}}{{if .Cautious}}<b>first cut {{f1 .FirstCutMm}} mm</b> (full estimate {{f1 .CutMm}}; MHz/mm not learnt yet, a cut wire cannot be lengthened){{else}}<b>cut {{f1 .CutMm}} mm</b>{{end}}{{else if lt .CutMm -0.15}}<b>too short: do not cut</b> (lengthen {{f1 (neg .CutMm)}}){{else}}<b>on target</b>{{end}}{{end}}</p>
+    <p class="muted" style="margin:.6mm 0 0;font-size:6.8pt">{{t "mm · MHz · target %s MHz" (mhz .TrimTgt)}}{{with .TrimNext}} · {{t "next:"}} {{if gt .CutMm 0.15}}{{if .Cautious}}<b>{{t "first cut %s mm" (f1 .FirstCutMm)}}</b> {{t "(full estimate %s; MHz/mm not learnt yet, a cut wire cannot be lengthened)" (f1 .CutMm)}}{{else}}<b>{{t "cut %s mm" (f1 .CutMm)}}</b>{{end}}{{else if lt .CutMm -0.15}}<b>{{t "too short: do not cut"}}</b> {{t "(lengthen %s)" (f1 (neg .CutMm))}}{{else}}<b>{{t "on target"}}</b>{{end}}{{end}}</p>
   </div>{{end}}
 </div>
 
 {{if or (and .A.Photo .A.PhotoCaption) (and .QR .A.LinkNote)}}<div class="fineprint">{{if and .A.Photo .A.PhotoCaption}}<div class="smallprint photocaption">{{.A.PhotoCaption | smallprint}}</div>{{end}}{{if and .QR .A.LinkNote}}<div class="smallprint linknote">{{.A.LinkNote | smallprint}}</div>{{end}}</div>{{end}}
-<footer class="sfoot"><span>{{.App}} · by PiX (and the Claude, OpenAI and Deepseek AI band)</span><span>{{.URL}}</span></footer>
+<footer class="sfoot"><span>{{.App}} · {{t "by PiX (and the Claude, OpenAI and Deepseek AI band)"}}</span><span>{{.URL}}</span></footer>
 </div></div>
 </body></html>`
 

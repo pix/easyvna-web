@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 	"github.com/pix/easyvna-web/internal/vna"
 )
@@ -60,14 +61,14 @@ func pack(c []complex128) [][2]float64 {
 func SolveOSL(open, short, load []complex128) (e00, e11, e10e01 []complex128, err error) {
 	n := len(load)
 	if len(open) != n || len(short) != n || n == 0 {
-		return nil, nil, nil, calErrorf("host calibration: the standards were measured on different grids")
+		return nil, nil, nil, calErr(i18n.T("host calibration: the standards were measured on different grids"))
 	}
 	e00, e11, e10e01 = make([]complex128, n), make([]complex128, n), make([]complex128, n)
 	for i := range load {
 		e00[i] = load[i]
 		a, b := open[i]-load[i], short[i]-load[i]
 		if cmplx.Abs(a-b) < 1e-9 {
-			return nil, nil, nil, calErrorf("host calibration: OPEN and SHORT look the same at point %d: check the standards", i+1)
+			return nil, nil, nil, calErr(i18n.T("host calibration: OPEN and SHORT look the same at point %d: check the standards", i+1))
 		}
 		e11[i] = (a + b) / (a - b)
 		e10e01[i] = a * (1 - e11[i])
@@ -110,7 +111,7 @@ type CalError struct{ msg string }
 
 func (e *CalError) Error() string { return e.msg }
 
-func calErrorf(format string, args ...any) error { return &CalError{fmt.Sprintf(format, args...)} }
+func calErr(msg string) error { return &CalError{msg} }
 
 // hostCal wraps a raw-data device with host calibration.
 type hostCal struct {
@@ -175,14 +176,14 @@ func (h *hostCal) statusLocked() vna.CalStatus {
 	switch {
 	case st.Applied:
 		st.Flags = append(st.Flags, "cal'ed")
-		st.Raw = fmt.Sprintf("host calibration %s, %d points (EasyVNA Web)", mhzRange(h.active.Start, h.active.Stop), h.active.Points)
+		st.Raw = i18n.T("host calibration %s, %d points (EasyVNA Web)", mhzRange(h.active.Start, h.active.Stop), h.active.Points)
 	case h.active != nil:
-		st.Raw = "host calibration off: raw data"
+		st.Raw = i18n.T("host calibration off: raw data")
 	default:
-		st.Raw = "no host calibration: raw data"
+		st.Raw = i18n.T("no host calibration: raw data")
 	}
 	if len(st.Flags) > 0 && !st.Applied {
-		st.Raw += " · measured: " + strings.Join(st.Flags, " ")
+		st.Raw += " · " + i18n.T("measured: %s", strings.Join(st.Flags, " "))
 	}
 	return st
 }
@@ -217,7 +218,7 @@ func (h *hostCal) Calibrate(ctx context.Context, step vna.CalStep, rng *vna.Scan
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if step == vna.CalOn && h.active == nil {
-			return calErrorf("no host calibration to switch on")
+			return calErr(i18n.T("no host calibration to switch on"))
 		}
 		h.on = step == vna.CalOn
 		return nil
@@ -225,7 +226,7 @@ func (h *hostCal) Calibrate(ctx context.Context, step vna.CalStep, rng *vna.Scan
 		return h.solve()
 	}
 	if !step.Measures() || req.Points < 2 {
-		return calErrorf("host calibration: cannot run %s", step)
+		return calErr(i18n.T("host calibration: cannot run %s", step))
 	}
 	req.S21 = step == vna.CalThru || step == vna.CalIsoln
 	var sweeps, sweeps21 [][]complex128
@@ -258,7 +259,7 @@ func (h *hostCal) solve() error {
 	defer h.mu.Unlock()
 	o, s, l := h.std[vna.CalOpen], h.std[vna.CalShort], h.std[vna.CalLoad]
 	if o == nil || s == nil || l == nil {
-		return calErrorf("host calibration: measure OPEN, SHORT and LOAD first")
+		return calErr(i18n.T("host calibration: measure OPEN, SHORT and LOAD first"))
 	}
 	e00, e11, e10e01, err := SolveOSL(o, s, l)
 	if err != nil {
@@ -287,7 +288,7 @@ func (h *hostCal) SaveCal(ctx context.Context, slot int) error {
 	t := h.active
 	h.mu.Unlock()
 	if t == nil {
-		return calErrorf("nothing to save: finish OPEN, SHORT, LOAD and DONE first")
+		return calErr(i18n.T("nothing to save: finish OPEN, SHORT, LOAD and DONE first"))
 	}
 	b, err := json.Marshal(t)
 	if err != nil {
@@ -299,14 +300,14 @@ func (h *hostCal) SaveCal(ctx context.Context, slot int) error {
 func (h *hostCal) RecallCal(ctx context.Context, slot int) error {
 	b, err := h.store.b.ReadFile(hostCalPath(slot))
 	if err != nil {
-		return calErrorf("slot %d has no host calibration yet", slot)
+		return calErr(i18n.T("slot %d has no host calibration yet", slot))
 	}
 	var t HostCalTerms
 	if err := json.Unmarshal(b, &t); err != nil {
-		return calErrorf("host calibration in slot %d: %v", slot, err)
+		return calErr(i18n.T("host calibration in slot %d: %v", slot, err))
 	}
 	if len(t.Freq) < 2 || len(t.E00) != len(t.Freq) || len(t.E11) != len(t.Freq) || len(t.E10E01) != len(t.Freq) || math.IsNaN(t.Start) {
-		return calErrorf("host calibration in slot %d is damaged", slot)
+		return calErr(i18n.T("host calibration in slot %d is damaged", slot))
 	}
 	h.mu.Lock()
 	h.active, h.on = &t, true

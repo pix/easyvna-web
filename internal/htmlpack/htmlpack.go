@@ -35,6 +35,10 @@ type Inputs struct {
 	Wasm       []byte // GOOS=js GOARCH=wasm build of ./cmd/easyvna-wasm
 	Version    string
 
+	// web/static/i18n.js followed by the catalogs (i18n-*.js), needed when
+	// index.html loads i18n.js. Runs before host.js, which uses T().
+	I18nJS []byte
+
 	FlasherJS  []byte // web/static/flasher.js (needed when index.html loads it)
 	FlasherCSS []byte // web/static/flasher.css
 	// The bundled firmware: web/static/firmware/manifest.json and the file
@@ -67,6 +71,7 @@ var (
 	commentRe  = regexp.MustCompile(`(?s)<!--.*?-->`)
 	appTagRe   = regexp.MustCompile(`<script\s+src="app\.js"\s*>\s*</script>\s*`)
 	flashTagRe = regexp.MustCompile(`<script\s+src="flasher\.js"\s*>\s*</script>\s*`)
+	i18nTagRe  = regexp.MustCompile(`<script\s+src="i18n(?:-[a-z]+)?\.js"\s*>\s*</script>\s*`)
 	iconRe     = regexp.MustCompile(`<link rel="icon"[^>]*>`)
 	titleRe    = regexp.MustCompile(`<title>([^<]*)</title>`)
 )
@@ -141,7 +146,12 @@ func Build(in Inputs) ([]byte, error) {
 	if flasher && (len(in.FlasherJS) == 0 || len(in.FlasherCSS) == 0) {
 		return nil, errors.New(`htmlpack: index.html loads flasher.js but FlasherJS / FlasherCSS are empty`)
 	}
+	i18n := i18nTagRe.MatchString(m[1])
+	if i18n && len(in.I18nJS) == 0 {
+		return nil, errors.New(`htmlpack: index.html loads i18n.js but I18nJS is empty`)
+	}
 	body := flashTagRe.ReplaceAllString(appTagRe.ReplaceAllString(commentRe.ReplaceAllString(m[1], ""), ""), "")
+	body = i18nTagRe.ReplaceAllString(body, "")
 	if strings.Contains(strings.ToLower(body), "<script") {
 		return nil, errors.New("htmlpack: index.html body has another <script>")
 	}
@@ -199,6 +209,9 @@ func Build(in Inputs) ([]byte, error) {
 	}
 	blocks = append(blocks, block{"ev-app", `<script id="ev-app" type="text/plain">`, lf(in.AppJS), "</script>\n"})
 	blocks = append(blocks, fwBlocks...)
+	if i18n {
+		blocks = append(blocks, block{"ev-i18n", `<script id="ev-i18n">`, lf(in.I18nJS), "</script>\n"})
+	}
 	blocks = append(blocks, []block{
 		{"ev-wasmexec", `<script id="ev-wasmexec">`, lf(in.WasmExecJS), "</script>\n"},
 		{"ev-wasm", `<script id="ev-wasm" type="application/octet-stream">`, b64, "</script>\n"},

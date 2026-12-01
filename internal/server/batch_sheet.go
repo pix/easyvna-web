@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -121,7 +122,7 @@ func batchRows(v BatchView) []batchRow {
 		m := a.Metrics
 		r := batchRow{ID: a.ID, No: a.No, First: a.Ver == 0, Old: !a.Current, Label: a.Label, Status: m.Tuning.Text, SClass: statusClass(m.Tuning.Status), Detail: m.Tuning.Detail,
 			Res: "–", Off: "–", SWRT: swrF(m.SWRTarget), Worst: "–", BW: "–", RL: fmt.Sprintf("%.1f", m.RLTarget),
-			Verdict: verdictLabel[m.Verdict], VClass: verdictClass(m.Verdict), Cover: fmt.Sprintf("%.0f %%", m.PctBelowLimit),
+			Verdict: verdictText(m.Verdict), VClass: verdictClass(m.Verdict), Cover: fmt.Sprintf("%.0f %%", m.PctBelowLimit),
 			Cal: a.Cal, CalOK: a.CalOK}
 		if r.Verdict == "" {
 			r.Verdict = "N/A"
@@ -282,14 +283,14 @@ func lotPlots(d *batchSheetData, b *Batch, swrH float64) {
 		swr = append(swr, svgSeries{Y: avg.SWR, Color: svgAvg, Width: 3.4, Attr: ` data-avg="1"`})
 		rl = append(rl, svgSeries{Y: avg.S11dB, Color: svgAvg, Width: 3.4, Attr: ` data-avg="1"`})
 	}
-	title := fmt.Sprintf("SWR of the %d antennas and the lot average", len(styles))
+	title := i18n.T("SWR of the %d antennas and the lot average", len(styles))
 	hl := limitLines(acc)
 	if swrH <= 40 {
 		hl[1].Label = "" // no room for two labels between the lines
 	}
 	d.LotSWR = svgPlot{Wmm: 190, Hmm: swrH, Freq: v.Freq, Series: swr, YMin: 1, YMax: 5, YTicks: niceTicks(1, 5, 4),
-		YFmt: func(x float64) string { return fmt.Sprintf("%g", x) }, YUnit: "SWR", Bands: v.Bands, HLines: hl,
-		VLines: []svgVLine{{F: v.Target, Label: "target " + mhzF(v.Target), Color: svgInk, Dash: "5 3"}},
+		YFmt: func(x float64) string { return fmt.Sprintf("%g", x) }, YUnit: i18n.T("SWR"), Bands: v.Bands, HLines: hl,
+		VLines: []svgVLine{{F: v.Target, Label: i18n.T("target %s", mhzF(v.Target)), Color: svgInk, Dash: "5 3"}},
 		Title:  title, Class: "overlay lotswr"}.render()
 	lo := -30.0
 	for _, x := range avg.S11dB {
@@ -303,8 +304,8 @@ func lotPlots(d *batchSheetData, b *Batch, swrH float64) {
 	lo = math.Max(-50, math.Floor(lo/10)*10)
 	d.LotRL = svgPlot{Wmm: 136, Hmm: 33, Freq: v.Freq, Series: rl, YMin: lo, YMax: 0, YTicks: niceTicks(lo, 0, 3),
 		YFmt: func(x float64) string { return fmt.Sprintf("%g", x) }, YUnit: "dB", Bands: v.Bands,
-		HLines: []svgHLine{{Y: -rlOfSWR(acc.Limit()), Label: "SWR " + fmtG(acc.Limit()), Dash: "9 5"}},
-		Title:  "Return loss (S11)", Class: "rl lotrl"}.render()
+		HLines: []svgHLine{{Y: -rlOfSWR(acc.Limit()), Label: i18n.T("SWR %s", fmtG(acc.Limit())), Dash: "9 5"}},
+		Title:  i18n.T("Return loss (S11)"), Class: "rl lotrl"}.render()
 	// Impedance: R in the antenna's style, X lighter; the average bold
 	// (R solid, X dashed).
 	zlo, zhi := 0.0, 100.0
@@ -342,7 +343,7 @@ func lotPlots(d *batchSheetData, b *Batch, swrH float64) {
 	d.LotZ = svgPlot{Wmm: 136, Hmm: 33, Freq: v.Freq, Series: z, YMin: zlo, YMax: zhi, YTicks: ticks,
 		YFmt: func(x float64) string { return fmt.Sprintf("%g", x) }, YUnit: "Ω", Bands: v.Bands,
 		HLines: []svgHLine{{Y: 50, Label: "50 Ω", Dash: "2 4"}},
-		Title:  "Impedance: R strong, X light (Ω); lot average R solid, X dashed", Class: "z lotz"}.render()
+		Title:  i18n.T("Impedance: R strong, X light (Ω); lot average R solid, X dashed"), Class: "z lotz"}.render()
 	// Smith chart.
 	var sb strings.Builder
 	_, c, cy, R := smithFrame(&sb, 52, "smith lotsmith", "lotuc")
@@ -390,38 +391,38 @@ func lotFigures(v BatchView) []sheetFig {
 	res := stat("res")
 	switch n := sm.NRes; {
 	case n == 0:
-		figs = append(figs, sheetFig{K: "Resonance (mean)", V: "–", Sub: "no resonance found"})
+		figs = append(figs, sheetFig{K: i18n.T("Resonance (mean)"), V: "–", Sub: i18n.T("no resonance found")})
 	case n < 2:
-		figs = append(figs, sheetFig{K: "Resonance", V: mhzF(v.Target + sm.BiasHz), Sub: "MHz, one antenna"})
+		figs = append(figs, sheetFig{K: i18n.T("Resonance"), V: mhzF(v.Target + sm.BiasHz), Sub: i18n.T("MHz, one antenna")})
 	case n < firmN:
-		figs = append(figs, sheetFig{K: "Resonance (mean)", V: mhzF(v.Target + sm.BiasHz), Sub: fmt.Sprintf("± %.2f MHz 95 %% CI, n = %d", sm.BiasCIHz/1e6, n)})
+		figs = append(figs, sheetFig{K: i18n.T("Resonance (mean)"), V: mhzF(v.Target + sm.BiasHz), Sub: i18n.T("± %.2f MHz 95 %% CI, n = %d", sm.BiasCIHz/1e6, n)})
 	default:
-		figs = append(figs, sheetFig{K: "Resonance (mean)", V: mhzF(v.Target + sm.BiasHz), Sub: fmt.Sprintf("σ %.2f MHz, n = %d", sm.SigmaHz/1e6, n)})
+		figs = append(figs, sheetFig{K: i18n.T("Resonance (mean)"), V: mhzF(v.Target + sm.BiasHz), Sub: i18n.T("σ %.2f MHz, n = %d", sm.SigmaHz/1e6, n)})
 	}
 	if sm.NRes > 0 {
-		figs = append(figs, sheetFig{K: "Offset from target", V: signed2(sm.BiasHz / 1e6), Sub: fmt.Sprintf("MHz (%s %%)", signed2(sm.BiasPct))})
+		figs = append(figs, sheetFig{K: i18n.T("Offset from target"), V: signed2(sm.BiasHz / 1e6), Sub: fmt.Sprintf("MHz (%s %%)", signed2(sm.BiasPct))})
 	} else {
-		figs = append(figs, sheetFig{K: "Offset from target", V: "–"})
+		figs = append(figs, sheetFig{K: i18n.T("Offset from target"), V: "–"})
 	}
 	if res.N >= 2 {
-		figs = append(figs, sheetFig{K: "Resonance range", V: fmt.Sprintf("%.2f", res.Spread), Sub: fmt.Sprintf("MHz, %s–%s", fmtStat(res.Min, 1), fmtStat(res.Max, 1))})
+		figs = append(figs, sheetFig{K: i18n.T("Resonance range"), V: fmt.Sprintf("%.2f", res.Spread), Sub: fmt.Sprintf("MHz, %s–%s", fmtStat(res.Min, 1), fmtStat(res.Max, 1))})
 	} else {
-		figs = append(figs, sheetFig{K: "Resonance range", V: "–", Sub: "needs 2 antennas"})
+		figs = append(figs, sheetFig{K: i18n.T("Resonance range"), V: "–", Sub: i18n.T("needs 2 antennas")})
 	}
 	if sm.WorstSWR > 0 {
-		figs = append(figs, sheetFig{K: "Worst SWR in band", V: swrF(sm.WorstSWR), Sub: "worst antenna", Class: swrClassAt(sm.WorstSWR, limit)})
+		figs = append(figs, sheetFig{K: i18n.T("Worst SWR in band"), V: swrF(sm.WorstSWR), Sub: i18n.T("worst antenna"), Class: swrClassAt(sm.WorstSWR, limit)})
 	} else {
-		figs = append(figs, sheetFig{K: "Worst SWR in band", V: "–"})
+		figs = append(figs, sheetFig{K: i18n.T("Worst SWR in band"), V: "–"})
 	}
 	if st := stat("swrTarget"); st.N > 0 {
-		figs = append(figs, sheetFig{K: "SWR at target", V: swrF(st.Min) + "–" + swrF(st.Max), Sub: "min–max @ " + mhzF(v.Target) + " MHz", Class: swrClassAt(st.Max, limit)})
+		figs = append(figs, sheetFig{K: i18n.T("SWR at target"), V: swrF(st.Min) + "–" + swrF(st.Max), Sub: i18n.T("min–max @ %s MHz", mhzF(v.Target)), Class: swrClassAt(st.Max, limit)})
 	}
 	covered := sm.Yield["good"] + sm.Yield["ok"]
 	cls := "good"
 	if covered < sm.N {
 		cls = "bad"
 	}
-	figs = append(figs, sheetFig{K: fmt.Sprintf("Band at SWR < %s", fmtG(limit)), V: fmt.Sprintf("%d / %d", covered, sm.N), Sub: "antennas covering it", Class: cls})
+	figs = append(figs, sheetFig{K: i18n.T("Band at SWR < %s", fmtG(limit)), V: fmt.Sprintf("%d / %d", covered, sm.N), Sub: i18n.T("antennas covering it"), Class: cls})
 	if sm.MarginMax > 0 {
 		c := "good"
 		if sm.MarginMax > worthMarginUsed {
@@ -430,24 +431,24 @@ func lotFigures(v BatchView) []sheetFig {
 		if sm.MarginMax > 100 {
 			c = "bad"
 		}
-		figs = append(figs, sheetFig{K: "Margin used", V: fmt.Sprintf("%.0f %%", math.Min(sm.MarginMax, 999)), Sub: "worst antenna", Class: c})
+		figs = append(figs, sheetFig{K: i18n.T("Margin used"), V: fmt.Sprintf("%.0f %%", math.Min(sm.MarginMax, 999)), Sub: i18n.T("worst antenna"), Class: c})
 	} else {
-		figs = append(figs, sheetFig{K: "Margin used", V: "–"})
+		figs = append(figs, sheetFig{K: i18n.T("Margin used"), V: "–"})
 	}
-	figs = append(figs, sheetFig{K: "On the TUNE aim", V: fmt.Sprintf("%d / %d", sm.Tuned, sm.N), Sub: fmt.Sprintf("± %.2f MHz", sm.AimHz/1e6)})
+	figs = append(figs, sheetFig{K: i18n.T("On the TUNE aim"), V: fmt.Sprintf("%d / %d", sm.Tuned, sm.N), Sub: fmt.Sprintf("± %.2f MHz", sm.AimHz/1e6)})
 	if st := stat("rlTarget"); st.N > 0 {
-		figs = append(figs, sheetFig{K: "Return loss at target", V: fmt.Sprintf("%.1f", st.Mean), Sub: "dB, mean"})
+		figs = append(figs, sheetFig{K: i18n.T("Return loss at target"), V: fmt.Sprintf("%.1f", st.Mean), Sub: i18n.T("dB, mean")})
 	}
 	if st := stat("bw2"); st.N > 0 {
-		figs = append(figs, sheetFig{K: "SWR < 2 bandwidth", V: fmt.Sprintf("%.1f", st.Mean), Sub: "MHz, mean"})
+		figs = append(figs, sheetFig{K: i18n.T("SWR < 2 bandwidth"), V: fmt.Sprintf("%.1f", st.Mean), Sub: i18n.T("MHz, mean")})
 	}
 	if sm.NRes >= 3 {
-		figs = append(figs, sheetFig{K: "Spread σ", V: fmt.Sprintf("%.2f", sm.SigmaHz/1e6), Sub: "MHz, unit to unit"})
+		figs = append(figs, sheetFig{K: i18n.T("Spread σ"), V: fmt.Sprintf("%.2f", sm.SigmaHz/1e6), Sub: i18n.T("MHz, unit to unit")})
 	} else {
-		figs = append(figs, sheetFig{K: "Spread σ", V: "–", Sub: "needs 3 antennas"})
+		figs = append(figs, sheetFig{K: i18n.T("Spread σ"), V: "–", Sub: i18n.T("needs 3 antennas")})
 	}
 	if sm.NRepeat > 0 {
-		figs = append(figs, sheetFig{K: "Repeatability σ", V: fmt.Sprintf("%.2f", sm.RepeatHz/1e6), Sub: fmt.Sprintf("MHz, %d measured ×N", sm.NRepeat)})
+		figs = append(figs, sheetFig{K: i18n.T("Repeatability σ"), V: fmt.Sprintf("%.2f", sm.RepeatHz/1e6), Sub: i18n.T("MHz, %d measured ×N", sm.NRepeat)})
 	}
 	if len(figs) > 12 {
 		figs = figs[:12]
@@ -461,17 +462,30 @@ const maxSheetSteps = 3
 
 var gradeLabel = map[string][2]string{GradeFine: {"FINE", "good"}, GradeWorth: {"WORTH CORRECTING", "ok"}, GradeMust: {"MUST CORRECT", "bad"}}
 
+// gradeText is the translated label of a lot grade (gradeLabel[g][0]).
+func gradeText(g string) string {
+	switch g {
+	case GradeFine:
+		return i18n.T("FINE")
+	case GradeWorth:
+		return i18n.T("WORTH CORRECTING")
+	case GradeMust:
+		return i18n.T("MUST CORRECT")
+	}
+	return ""
+}
+
 // buildBatchSheet renders the batch sheet (two pages).
 func (s *Server) buildBatchSheet(id string, b *Batch) ([]byte, error) {
 	s.mu.Lock()
 	c := cloneBatch(b)
 	d := batchSheetData{ID: id, Generated: time.Now(), App: s.opt.AppName, URL: s.opt.HomeURL}
 	if s.info != nil {
-		d.Device, d.Simulated = s.info.Model+" · fw "+s.info.Version, s.info.Mock
+		d.Device, d.Simulated = i18n.T("%s · fw %s", s.info.Model, s.info.Version), s.info.Mock
 	}
 	s.mu.Unlock()
 	if len(c.Antennas) == 0 {
-		return nil, errors.New("capture at least one antenna first")
+		return nil, errors.New(i18n.T("capture at least one antenna first"))
 	}
 	if d.App == "" {
 		d.App = "EasyVNA Web"
@@ -482,7 +496,7 @@ func (s *Server) buildBatchSheet(id string, b *Batch) ([]byte, error) {
 	d.V = s.batchViewOf(c)
 	sm := d.V.Summary
 	band := c.Band()
-	d.Band = fmt.Sprintf("%s MHz band, %s–%s MHz", band.Name, mhzF(band.Lo), mhzF(band.Hi))
+	d.Band = i18n.T("%s MHz band, %s–%s MHz", band.Name, mhzF(band.Lo), mhzF(band.Hi))
 	d.Target, d.Tol, d.Aim = mhzF(c.Target), fmt.Sprintf("%.2f", sm.ToleranceHz/1e6), fmt.Sprintf("%.2f", sm.AimHz/1e6)
 	d.Limit, d.Good = fmtG(d.V.Accept.Limit()), fmtG(d.V.Accept.GoodLimit())
 	d.Dates = sm.First.Format("2006-01-02 15:04")
@@ -524,20 +538,20 @@ func (s *Server) buildBatchSheet(id string, b *Batch) ([]byte, error) {
 	lotPlots(&d, c, math.Max(30, swrH))
 	d.Figs = lotFigures(d.V)
 	if g, ok := gradeLabel[sm.Grade]; ok {
-		d.Grade, d.GClass = g[0], g[1]
+		d.Grade, d.GClass = gradeText(sm.Grade), g[1]
 	} else {
-		d.Grade, d.GClass = "N/A", "na"
+		d.Grade, d.GClass = i18n.T("N/A"), "na"
 	}
-	d.Details = []reportKV{{"Target", fmt.Sprintf("%s MHz (TUNE aim ± %s MHz)", d.Target, d.Aim)}}
+	d.Details = []reportKV{{i18n.T("Target"), i18n.T("%s MHz (TUNE aim ± %s MHz)", d.Target, d.Aim)}}
 	if c.LengthMm > 0 {
-		d.Details = append(d.Details, reportKV{"Element length", fmt.Sprintf("%g mm", c.LengthMm)})
+		d.Details = append(d.Details, reportKV{i18n.T("Element length"), fmt.Sprintf("%g mm", c.LengthMm)})
 	}
-	d.Details = append(d.Details, reportKV{"Trim advice", sm.Slope}, reportKV{"Measured", d.Dates})
+	d.Details = append(d.Details, reportKV{i18n.T("Trim advice"), sm.Slope}, reportKV{i18n.T("Measured"), d.Dates})
 	if sm.NRepeat > 0 {
-		d.Details = append(d.Details, reportKV{"Measure ×N", fmt.Sprintf("%d of %d antennas; repeatability σ %.2f MHz", sm.NRepeat, sm.N, sm.RepeatHz/1e6)})
+		d.Details = append(d.Details, reportKV{i18n.T("Measure ×N"), i18n.T("%d of %d antennas; repeatability σ %.2f MHz", sm.NRepeat, sm.N, sm.RepeatHz/1e6)})
 	}
 	if st := d.V.Setup; st != nil {
-		d.Details = append(d.Details, reportKV{"Setup check", st.Time.Format("2006-01-02 15:04") + ": " + st.Line})
+		d.Details = append(d.Details, reportKV{i18n.T("Setup check"), st.Time.Format("2006-01-02 15:04") + ": " + st.Line})
 	}
 	var buf bytes.Buffer
 	if err := batchSheetTmpl.Execute(&buf, d); err != nil {
@@ -571,13 +585,13 @@ func (s *Server) hBatchSheet(w http.ResponseWriter, r *http.Request) {
 }
 
 // batchStatsHTML is shared by the batch sheet and the report.
-const batchStatsHTML = `{{define "bstats"}}<table class="bst"><thead><tr><th>Statistic</th><th class="num">n</th><th class="num">mean</th><th class="num">SD</th><th class="num">min</th><th class="num">max</th><th class="num">spread</th><th>outliers</th></tr></thead><tbody>
+const batchStatsHTML = `{{define "bstats"}}<table class="bst"><thead><tr><th>{{t "Statistic"}}</th><th class="num">n</th><th class="num">{{t "mean"}}</th><th class="num">SD</th><th class="num">min</th><th class="num">max</th><th class="num">{{t "spread"}}</th><th>{{t "outliers"}}</th></tr></thead><tbody>
 {{range .Summary.Stats}}<tr><td>{{.Label}}{{if .Unit}} <span class="muted">({{.Unit}})</span>{{end}}</td><td class="num">{{.N}}</td>{{if .N}}<td class="num">{{stat .Mean .Dec}}</td><td class="num">{{if gt .N 1}}{{stat .SD (inc .Dec)}}{{else}}–{{end}}</td><td class="num">{{stat .Min .Dec}}</td><td class="num">{{stat .Max .Dec}}</td><td class="num">{{stat .Spread .Dec}}</td>{{else}}<td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td>{{end}}<td>{{range $i, $id := .Outliers}}{{if $i}}, {{end}}<b>{{label $ $id}}</b>{{else}}–{{end}}</td></tr>{{end}}
 </tbody></table>{{end}}`
 
 const batchSheetHTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.V.Name}}: batch sheet</title>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t "%s: batch sheet" .V.Name}}</title>
 <style>
 @page { margin: 9mm 10mm; }
 :root { color-scheme: light; --ink: #1a1a1a; --ink2: #444; --muted: #666; --line: #d4d4d0; --soft: #f4f4f1;
@@ -704,37 +718,37 @@ h3 .learnt { text-transform: none; letter-spacing: 0; font-weight: 400; }
 
 <header class="sh">
   <div>
-    <div class="kicker">Batch sheet · the lot{{if .Simulated}}<span class="sim">SIMULATED DATA</span>{{end}}</div>
+    <div class="kicker">{{t "Batch sheet · the lot"}}{{if .Simulated}}<span class="sim">{{t "SIMULATED DATA"}}</span>{{end}}</div>
     <h1>{{.V.Name}}</h1>
-    <div class="what">{{.V.Summary.N}} antennas{{if .V.Summary.Adjusted}} ({{.V.Summary.Captures}} captures, {{.V.Summary.Adjusted}} adjusted){{end}} · {{.V.Label}} · {{.Band}}</div>
+    <div class="what">{{t "%d antennas" .V.Summary.N}}{{if .V.Summary.Adjusted}} ({{t "%d captures, %d adjusted" .V.Summary.Captures .V.Summary.Adjusted}}){{end}} · {{.V.Label}} · {{.Band}}</div>
     <dl class="meta">
-      <dt>Measured</dt><dd>{{.Dates}}</dd>
-      <dt>Device</dt><dd>{{if .Device}}{{.Device}}{{else}}–{{end}}</dd>
-      <dt>Sheet</dt><dd>{{.ID}}</dd>
-      <dt>Sweep</dt><dd>{{mhzRange .V.Start .V.Stop}} · {{.V.Points}} points</dd>
-      <dt>Calibration</dt><dd style="grid-column: span 3" class="{{if .V.Summary.CalOK}}calok{{else}}calbad{{end}}">{{.V.Summary.CalNote}}</dd>
+      <dt>{{t "Measured"}}</dt><dd>{{.Dates}}</dd>
+      <dt>{{t "Device"}}</dt><dd>{{if .Device}}{{.Device}}{{else}}–{{end}}</dd>
+      <dt>{{t "Sheet"}}</dt><dd>{{.ID}}</dd>
+      <dt>{{t "Sweep"}}</dt><dd>{{mhzRange .V.Start .V.Stop}} · {{t "%d points" .V.Points}}</dd>
+      <dt>{{t "Calibration"}}</dt><dd style="grid-column: span 3" class="{{if .V.Summary.CalOK}}calok{{else}}calbad{{end}}">{{.V.Summary.CalNote}}</dd>
     </dl>
   </div>
-  {{if or .V.Photo .QR}}<div class="side"><div class="siderow">{{if .V.Photo}}<div class="pbox"><div class="photo"><img src="{{.V.Photo | photo}}" alt="Photo of {{.V.Name}}"></div></div>{{end}}{{if .QR}}<div class="qrbox">{{.QR}}<a class="link" href="{{.V.Link}}" target="_blank" rel="noopener noreferrer">{{.V.LinkText}}</a></div>{{end}}</div></div>{{end}}
+  {{if or .V.Photo .QR}}<div class="side"><div class="siderow">{{if .V.Photo}}<div class="pbox"><div class="photo"><img src="{{.V.Photo | photo}}" alt="{{t "Photo of %s" .V.Name}}"></div></div>{{end}}{{if .QR}}<div class="qrbox">{{.QR}}<a class="link" href="{{.V.Link}}" target="_blank" rel="noopener noreferrer">{{.V.LinkText}}</a></div>{{end}}</div></div>{{end}}
 </header>
 
-<section class="kf" aria-label="Key figures of the lot">
-  <div class="verdict {{.GClass}}"><b{{if gt (len .Grade) 6}} class="long"{{end}}>{{.Grade}}</b><span>PASS {{index .V.Summary.Yield "good"}} · OK {{index .V.Summary.Yield "ok"}} · FAIL {{index .V.Summary.Yield "bad"}}</span><span>PASS = worst in-band SWR &lt; {{.Good}}, OK &lt; {{.Limit}}</span></div>
+<section class="kf" aria-label="{{t "Key figures of the lot"}}">
+  <div class="verdict {{.GClass}}"><b{{if gt (len .Grade) 6}} class="long"{{end}}>{{.Grade}}</b><span>{{t "PASS %d · OK %d · FAIL %d" (index .V.Summary.Yield "good") (index .V.Summary.Yield "ok") (index .V.Summary.Yield "bad")}}</span><span>{{t "PASS = worst in-band SWR < %s, OK < %s" .Good .Limit}}</span></div>
   <div class="figs">{{range .Figs}}<div class="fig {{.Class}}"><i>{{.K}}</i><b{{if gt (len .V) 9}} class="long"{{end}}>{{.V}}</b>{{if .Sub}}<small>{{.Sub}}</small>{{end}}</div>{{end}}</div>
 </section>
-<div class="crit"><span class="criteria">{{.V.Summary.Criteria}}</span><span class="headline"><b>Lot:</b> {{.V.Summary.Headline}}</span></div>
+<div class="crit"><span class="criteria">{{.V.Summary.Criteria}}</span><span class="headline"><b>{{t "Lot:"}}</b> {{.V.Summary.Headline}}</span></div>
 
 <div>{{.LotSWR}}</div>
 <div class="prow"><div class="stack"><div>{{.LotRL}}</div><div>{{.LotZ}}</div></div><div>{{.LotSmith}}</div></div>
-<div class="lotlegend"><span class="lg avg">{{.AvgSwatch}}lot average (bold)</span>{{range .LotLegend}}<span class="lg{{if .Outlier}} outl{{end}}" data-ant="{{.ID}}">{{.Swatch}}{{.Label}}{{if .Outlier}} ◆{{end}}</span>{{end}}{{if .V.Summary.Adjusted}}<span class="lg old">{{.OldSwatch}}as received (light): before adjustment</span>{{end}}<span class="lg note">{{with .V.Bands}}shaded: {{index . 0 | bandName}} MHz band · {{end}}◆ = statistical outlier (orange, dashed)</span></div>
+<div class="lotlegend"><span class="lg avg">{{.AvgSwatch}}{{t "lot average (bold)"}}</span>{{range .LotLegend}}<span class="lg{{if .Outlier}} outl{{end}}" data-ant="{{.ID}}">{{.Swatch}}{{.Label}}{{if .Outlier}} ◆{{end}}</span>{{end}}{{if .V.Summary.Adjusted}}<span class="lg old">{{.OldSwatch}}{{t "as received (light): before adjustment"}}</span>{{end}}<span class="lg note">{{with .V.Bands}}{{t "shaded: %s MHz band" (index . 0 | bandName)}} · {{end}}{{t "◆ = statistical outlier (orange, dashed)"}}</span></div>
 
 <div class="cols">
-  <div><h3>Details</h3><table class="kv"><tbody>{{range .Details}}<tr><td>{{.K}}</td><td>{{.V}}</td></tr>{{end}}</tbody></table></div>
-  <div><h3>Notes</h3>{{if .V.Notes}}<div class="notes">{{.V.Notes}}</div>{{else}}<p class="muted">–</p>{{end}}</div>
+  <div><h3>{{t "Details"}}</h3><table class="kv"><tbody>{{range .Details}}<tr><td>{{.K}}</td><td>{{.V}}</td></tr>{{end}}</tbody></table></div>
+  <div><h3>{{t "Notes"}}</h3>{{if .V.Notes}}<div class="notes">{{.V.Notes}}</div>{{else}}<p class="muted">–</p>{{end}}</div>
 </div>
 
 {{if or (and .V.Photo .V.PhotoCaption) (and .QR .V.LinkNote)}}<div class="fineprint">{{if and .V.Photo .V.PhotoCaption}}<div class="smallprint photocaption">{{.V.PhotoCaption | smallprint}}</div>{{end}}{{if and .QR .V.LinkNote}}<div class="smallprint linknote">{{.V.LinkNote | smallprint}}</div>{{end}}</div>{{end}}
-<footer class="sfoot"><span>{{.App}} · by PiX (and the Claude, OpenAI and Deepseek AI band)</span><span>page 1 of 2 · {{.URL}}</span></footer>
+<footer class="sfoot"><span>{{.App}} · {{t "by PiX (and the Claude, OpenAI and Deepseek AI band)"}}</span><span>{{t "page 1 of 2"}} · {{.URL}}</span></footer>
 </div></div>
 
 <div class="pgbreak" aria-hidden="true"></div>
@@ -743,65 +757,66 @@ h3 .learnt { text-transform: none; letter-spacing: 0; font-weight: 400; }
 
 <header class="sh">
   <div>
-    <div class="kicker">Batch sheet · lot statistics{{if .Simulated}}<span class="sim">SIMULATED DATA</span>{{end}}</div>
+    <div class="kicker">{{t "Batch sheet · lot statistics"}}{{if .Simulated}}<span class="sim">{{t "SIMULATED DATA"}}</span>{{end}}</div>
     <h1>{{.V.Name}}</h1>
     <dl class="meta">
-      <dt>Profile</dt><dd>{{.V.Label}} · {{.Band}}</dd>
-      <dt>Antennas</dt><dd><b>{{.V.Summary.N}}</b>{{if .V.Summary.Adjusted}} ({{.V.Summary.Captures}} captures, {{.V.Summary.Adjusted}} adjusted){{end}} · {{.Dates}}</dd>
-      <dt>Target</dt><dd>{{.Target}} MHz · TUNE aim ± {{.Aim}} MHz</dd>
-      <dt>Sheet</dt><dd>{{.ID}}</dd>
-      <dt>Acceptance</dt><dd style="grid-column: span 3" class="criteria">{{.V.Summary.Window.Text}}</dd>
+      <dt>{{t "Profile"}}</dt><dd>{{.V.Label}} · {{.Band}}</dd>
+      <dt>{{t "Antennas"}}</dt><dd><b>{{.V.Summary.N}}</b>{{if .V.Summary.Adjusted}} ({{t "%d captures, %d adjusted" .V.Summary.Captures .V.Summary.Adjusted}}){{end}} · {{.Dates}}</dd>
+      <dt>{{t "Target"}}</dt><dd>{{.Target}} MHz · {{t "TUNE aim ± %s MHz" .Aim}}</dd>
+      <dt>{{t "Sheet"}}</dt><dd>{{.ID}}</dd>
+      <dt>{{t "Acceptance"}}</dt><dd style="grid-column: span 3" class="criteria">{{.V.Summary.Window.Text}}</dd>
     </dl>
   </div>
 </header>
 
 <div class="sumrow">
   <div class="tally {{if eq .V.Summary.OK .V.Summary.N}}good{{else if .V.Summary.Bad}}bad{{else}}ok{{end}}">
-    <b>{{.V.Summary.OK}} / {{.V.Summary.N}}</b><span>cover the band at SWR &lt; {{.Limit}}</span>
-    <span>{{.V.Summary.Tuned}} on the ± {{.Aim}} MHz TUNE aim</span>
-    <span class="yield">PASS {{index .V.Summary.Yield "good"}} · OK {{index .V.Summary.Yield "ok"}} · FAIL {{index .V.Summary.Yield "bad"}}</span>
+    <b>{{.V.Summary.OK}} / {{.V.Summary.N}}</b><span>{{t "cover the band at SWR < %s" .Limit}}</span>
+    <span>{{t "%d on the ± %s MHz TUNE aim" .V.Summary.Tuned .Aim}}</span>
+    <span class="yield">{{t "PASS %d · OK %d · FAIL %d" (index .V.Summary.Yield "good") (index .V.Summary.Yield "ok") (index .V.Summary.Yield "bad")}}</span>
   </div>
-<section class="concl" aria-label="Conclusion">{{range $i, $c := .V.Summary.Conclusion}}<p{{if eq $i 0}} class="head"{{end}}>{{$c}}</p>{{end}}<p class="tl">{{.V.Summary.TuningLine}}.</p></section>
+<section class="concl" aria-label="{{t "Conclusion"}}">{{range $i, $c := .V.Summary.Conclusion}}<p{{if eq $i 0}} class="head"{{end}}>{{$c}}</p>{{end}}<p class="tl">{{.V.Summary.TuningLine}}.</p></section>
 </div>
 
 <div>{{.Spread}}</div>
 
 <div class="tables">
-<h3>Antennas</h3>
-{{if .Halves}}<div class="halves">{{range .Halves}}<table class="ants"><thead><tr><th>#</th><th>Label</th><th>Status</th><th class="num">Res.</th><th class="num">Offset</th><th class="num">SWR@tgt</th><th class="num">Worst</th><th>Band</th></tr></thead><tbody>
+<h3>{{t "Antennas"}}</h3>
+{{if .Halves}}<div class="halves">{{range .Halves}}<table class="ants"><thead><tr><th>#</th><th>{{t "Label"}}</th><th>{{t "Status"}}</th><th class="num">{{t "Res."}}</th><th class="num">{{t "Offset"}}</th><th class="num">{{t "SWR@tgt"}}</th><th class="num">{{t "Worst"}}</th><th>{{t "Band"}}</th></tr></thead><tbody>
 {{range .}}<tr class="{{if .Outlier}}outl{{end}}{{if .Old}} old{{end}}{{if and $.CompactDeltas .DeltaShort}} vgrp{{end}}" data-id="{{.ID}}"><td class="no">{{.No}}</td><td class="lbl">{{.Label}}{{if not .CalOK}} <span class="calbad">†</span>{{end}}</td><td class="st {{.SClass}}">{{.Status}}</td><td class="num{{if .OutRes}} out{{end}}">{{.Res}}</td><td class="num{{if .OutRes}} out{{end}}">{{.Off}}</td><td class="num{{if .OutSWR}} out{{end}}">{{.SWRT}}</td><td class="num{{if .OutWorst}} out{{end}}">{{.Worst}}</td><td class="v {{.VClass}}">{{.Verdict}}</td></tr>
 {{if and $.CompactDeltas .DeltaShort}}<tr class="delta"><td></td><td colspan="7">↳ {{.DeltaShort}}</td></tr>{{end}}{{end}}</tbody></table>{{end}}</div>
-<p class="tnote">Compact table ({{.V.Summary.N}} antennas{{if .V.Summary.Adjusted}}, {{len .Rows}} captures{{end}}): {{if .V.Summary.Adjusted}}2a, 2b = versions of antenna 2 (struck out: superseded) · {{end}}bandwidth, return loss and band coverage are in the CSV export · Band = PASS (worst in-band SWR &lt; {{.Good}}) / OK (&lt; {{.Limit}}) / FAIL · † = not calibrated for this range · ◆ = statistical outlier for that figure (|x − median| &gt; 3.5 × 1.4826 × MAD), not the same as off target.</p>
-{{else}}<table class="ants"><thead><tr><th>#</th><th>Label</th><th>Status</th><th class="num">Resonance</th><th class="num">Offset</th><th class="num">%</th><th class="num">SWR@tgt</th><th class="num">Worst</th><th class="num">BW&lt;2</th><th class="num">RL</th><th>Band</th><th>Calibration</th></tr></thead><tbody>
-{{range .Rows}}<tr class="{{if .Outlier}}outl{{end}}{{if .Old}} old{{end}}{{if .Delta}} vgrp{{end}}" data-id="{{.ID}}"><td class="no">{{.No}}</td><td class="lbl">{{.Label}}</td><td class="st {{.SClass}}">{{.Status}}</td><td class="num{{if .OutRes}} out{{end}}">{{.Res}}</td><td class="num{{if .OutRes}} out{{end}}">{{.Off}}</td><td class="num">{{.OffPct}}</td><td class="num{{if .OutSWR}} out{{end}}">{{.SWRT}}</td><td class="num{{if .OutWorst}} out{{end}}">{{.Worst}}</td><td class="num{{if .OutBW}} out{{end}}">{{.BW}}</td><td class="num{{if .OutRL}} out{{end}}">{{.RL}}</td><td class="v {{.VClass}}">{{.Verdict}} · {{.Cover}}</td><td class="{{if not .CalOK}}calbad{{end}}">{{.Cal}}</td></tr>
+<p class="tnote">{{if .V.Summary.Adjusted}}{{t "Compact table (%d antennas, %d captures):" .V.Summary.N (len .Rows)}}{{else}}{{t "Compact table (%d antennas):" .V.Summary.N}}{{end}} {{if .V.Summary.Adjusted}}{{t "2a, 2b = versions of antenna 2 (struck out: superseded)"}} · {{end}}{{t "bandwidth, return loss and band coverage are in the CSV export"}} · {{t "Band = PASS (worst in-band SWR < %s) / OK (< %s) / FAIL" .Good .Limit}} · {{t "† = not calibrated for this range"}} · {{t "◆ = statistical outlier for that figure (|x − median| > 3.5 × 1.4826 × MAD), not the same as off target."}}</p>
+{{else}}<table class="ants"><thead><tr><th>#</th><th>{{t "Label"}}</th><th>{{t "Status"}}</th><th class="num">{{t "Resonance"}}</th><th class="num">{{t "Offset"}}</th><th class="num">%</th><th class="num">{{t "SWR@tgt"}}</th><th class="num">{{t "Worst"}}</th><th class="num">BW&lt;2</th><th class="num">RL</th><th>{{t "Band"}}</th><th>{{t "Calibration"}}</th></tr></thead><tbody>
+{{range .Rows}}<tr class="{{if .Outlier}}outl{{end}}{{if .Old}} old{{end}}{{if .Delta}} vgrp{{end}}" data-id="{{.ID}}"><td class="no">{{.No}}</td><td class="lbl">{{.Label}}</td><td class="st {{.SClass}}">{{.Status}}</td><td class="num{{if .OutRes}} out{{end}}">{{.Res}}</td><td class="num{{if .OutRes}} out{{end}}">{{.Off}}</td><td class="num">{{.OffPct}}</td><td class="num{{if .OutSWR}} out{{end}}">{{.SWRT}}</td><td class="num{{if .OutWorst}} out{{end}}">{{.Worst}}</td><td class="num{{if .OutBW}} out{{end}}">{{.BW}}</td><td class="num{{if .OutRL}} out{{end}}">{{.RL}}</td><td class="v {{.VClass}}">{{.Verdict}} · {{.Cover}}</td><td class="{{if not .CalOK}}calbad{{end}}">{{calname .Cal}}</td></tr>
 {{if .Delta}}<tr class="delta"><td></td><td colspan="11">↳ {{.Delta}}</td></tr>{{end}}{{end}}</tbody></table>
-<p class="tnote">{{if .V.Summary.Adjusted}}# = lot position and version (2a as received, 2b adjusted; struck out = superseded: not in the lot figures) · {{end}}MHz · resonance = return-loss peak nearest the target (as TUNE) · BW&lt;2 = SWR &lt; 2 bandwidth of that dip, MHz · RL = return loss at the target, dB · Band = PASS (worst in-band SWR &lt; {{.Good}}) / OK (&lt; {{.Limit}}) / FAIL, and the share of the band with SWR &lt; {{.Limit}} · ◆ = statistical outlier for that figure (|x − median| &gt; 3.5 × 1.4826 × MAD, from 3 antennas on), not the same as off target.</p>{{end}}
+<p class="tnote">{{if .V.Summary.Adjusted}}{{t "# = lot position and version (2a as received, 2b adjusted; struck out = superseded: not in the lot figures)"}} · {{end}}{{t "MHz · resonance = return-loss peak nearest the target (as TUNE) · BW<2 = SWR < 2 bandwidth of that dip, MHz · RL = return loss at the target, dB"}} · {{t "Band = PASS (worst in-band SWR < %s) / OK (< %s) / FAIL, and the share of the band with SWR < %s" .Good .Limit .Limit}} · {{t "◆ = statistical outlier for that figure (|x − median| > 3.5 × 1.4826 × MAD, from 3 antennas on), not the same as off target."}}</p>{{end}}
 </div>
 
 {{if .Steps}}<div class="tables adjs">
-<h3>Adjustments{{with .V.Summary.Learnt}} <span class="muted learnt">· {{.Text}}{{if .MHzPerMm}}: the trim advice uses it{{end}}</span>{{end}}</h3>
-<table class="adj"><thead><tr><th>Antenna</th><th>Change</th><th class="num">Δ resonance</th><th class="num">Resonance</th><th class="num">SWR@tgt</th><th class="num">Margin used</th><th class="num">MHz/mm</th></tr></thead><tbody>
+<h3>{{t "Adjustments"}}{{with .V.Summary.Learnt}} <span class="muted learnt">· {{.Text}}{{if .MHzPerMm}}{{t ": the trim advice uses it"}}{{end}}</span>{{end}}</h3>
+<table class="adj"><thead><tr><th>{{t "Antenna"}}</th><th>{{t "Change"}}</th><th class="num">{{t "Δ resonance"}}</th><th class="num">{{t "Resonance"}}</th><th class="num">{{t "SWR@tgt"}}</th><th class="num">{{t "Margin used"}}</th><th class="num">MHz/mm</th></tr></thead><tbody>
 {{range .Steps}}<tr><td><b>{{.Antenna}}</b> <span class="muted">{{.FromNo}} → {{.No}}</span></td><td class="lbl">{{.Change}}</td>{{if .Found}}<td class="num">{{sgn2 .DRes}} MHz</td><td class="num">{{mhz .ResFrom}} → {{mhz .ResTo}}</td>{{else}}<td class="num">–</td><td class="num">–</td>{{end}}<td class="num">{{swr .SWRFrom}} → {{swr .SWRTo}}</td><td class="num">{{pct .MarginFrom}} → {{pct .MarginTo}}</td><td class="num">{{if .MHzPerMm}}{{printf "%.2f" .MHzPerMm}}{{else}}–{{end}}</td></tr>
 {{end}}</tbody></table>
-{{if .MoreSteps}}<p class="tnote">… and {{.MoreSteps}} more adjustments (CSV export).</p>{{end}}
+{{if .MoreSteps}}<p class="tnote">{{t "… and %d more adjustments (CSV export)." .MoreSteps}}</p>{{end}}
 </div>{{end}}
 
 <div class="tables">
-<h3>Lot statistics{{if .V.Summary.Adjusted}} <span class="muted">· current version of each antenna</span>{{end}}</h3>
+<h3>{{t "Lot statistics"}}{{if .V.Summary.Adjusted}} <span class="muted">· {{t "current version of each antenna"}}</span>{{end}}</h3>
 {{template "bstats" .V}}
 </div>
 
-{{with .V.Setup}}<p class="tnote setupline"><b>Setup check</b> {{.Time.Format "2006-01-02 15:04"}}: {{.Line}}</p>{{end}}
-{{if and .V.Notes (not .Steps)}}<div><h3>Notes</h3><div class="notes">{{.V.Notes}}</div></div>{{end}}
+{{with .V.Setup}}<p class="tnote setupline"><b>{{t "Setup check"}}</b> {{.Time.Format "2006-01-02 15:04"}}: {{.Line}}</p>{{end}}
+{{if and .V.Notes (not .Steps)}}<div><h3>{{t "Notes"}}</h3><div class="notes">{{.V.Notes}}</div></div>{{end}}
 
-<footer class="sfoot"><span>{{.App}} · by PiX (and the Claude, OpenAI and Deepseek AI band)</span><span>page 2 of 2 · {{.URL}}</span></footer>
+<footer class="sfoot"><span>{{.App}} · {{t "by PiX (and the Claude, OpenAI and Deepseek AI band)"}}</span><span>{{t "page 2 of 2"}} · {{.URL}}</span></footer>
 </div></div>
 </body></html>`
 
 // batchFuncs are the template helpers of the batch sheet and its report
 // section.
 var batchFuncs = template.FuncMap{
-	"stat": fmtStat,
+	"stat":    fmtStat,
+	"calname": calName,
 	"label": func(v BatchView, id int) string {
 		for _, a := range v.Antennas {
 			if a.ID == id {

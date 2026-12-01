@@ -1,10 +1,11 @@
 package rf
 
 import (
-	"fmt"
 	"math"
 	"math/cmplx"
 	"sort"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // Measurement quality: noise and calibration consistency.
@@ -73,13 +74,13 @@ func RMSDiff(a, b []complex128) float64 { return rmsDiff(a, b) }
 
 // NoisyWarning describes a noisy measurement; level is the estimate.
 func NoisyWarning(level float64, between bool) Warning {
-	how := "The trace jitters from point to point"
+	text := i18n.T("The trace jitters from point to point (about %.3f RMS |ΔΓ|, %.0f× a NanoVNA's normal noise): check the connector and cable, then recalibrate.",
+		level, level/0.0016)
 	if between {
-		how = "Consecutive sweeps differ randomly"
+		text = i18n.T("Consecutive sweeps differ randomly (about %.3f RMS |ΔΓ|, %.0f× a NanoVNA's normal noise): check the connector and cable, then recalibrate.",
+			level, level/0.0016)
 	}
-	return Warning{Code: "noisy", Level: "warn", Title: "Noisy measurement",
-		Text: fmt.Sprintf("%s (about %.3f RMS |ΔΓ|, %.0f× a NanoVNA's normal noise): check the connector and cable, then recalibrate.",
-			how, level, level/0.0016)}
+	return Warning{Code: "noisy", Level: "warn", Title: i18n.T("Noisy measurement"), Text: text}
 }
 
 // gammaOf rebuilds Γ from the derived magnitude and phase.

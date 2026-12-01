@@ -17,6 +17,7 @@
 //   * a full backup is read and downloaded before any write (once per
 //     device and page session), and every write is read back and compared.
 (function (root) {
+  const T = (root.EasyVNAi18n && root.EasyVNAi18n.t) || ((s, ...a) => s.replace(/\{(\d+)\}/g, (m, i) => (i < a.length ? String(a[i]) : m)));
   const VID = 0x0483, PID = 0xdf11;
   const FLASH_BASE = 0x08000000;
   const REQ = { DETACH: 0, DNLOAD: 1, UPLOAD: 2, GETSTATUS: 3, CLRSTATUS: 4, GETSTATE: 5, ABORT: 6 };
@@ -53,25 +54,25 @@
   // The first region is taken as the flash (start, size, pages).
   function parseLayout(name) {
     const s = String(name == null ? '' : name).trim();
-    if (!s.startsWith('@')) throw new Error(`not a DfuSe memory layout: "${s}"`);
+    if (!s.startsWith('@')) throw new Error(T('not a DfuSe memory layout: "{0}"', s));
     const parts = s.slice(1).split('/');
     const layout = { name: parts[0].trim(), raw: s, regions: [] };
-    if (parts.length < 3) throw new Error(`DfuSe memory layout without a region: "${s}"`);
+    if (parts.length < 3) throw new Error(T('DfuSe memory layout without a region: "{0}"', s));
     for (let i = 1; i < parts.length; i += 2) {
       const a = parts[i].trim();
       if (a === '' && i === parts.length - 1) break; // trailing "/"
-      if (!/^0x[0-9a-f]{1,8}$/i.test(a)) throw new Error(`DfuSe memory layout: bad address "${a}" in "${s}"`);
-      if (i + 1 >= parts.length) throw new Error(`DfuSe memory layout: no sectors after ${a} in "${s}"`);
+      if (!/^0x[0-9a-f]{1,8}$/i.test(a)) throw new Error(T('DfuSe memory layout: bad address "{0}" in "{1}"', a, s));
+      if (i + 1 >= parts.length) throw new Error(T('DfuSe memory layout: no sectors after {0} in "{1}"', a, s));
       const start = parseInt(a, 16);
       let at = start;
       const segments = [];
       for (const seg of parts[i + 1].split(',')) {
         const m = /^\s*(\d+)\s*\*\s*(\d+)\s*([BKM]?)\s*([a-g])\s*$/i.exec(seg);
-        if (!m) throw new Error(`DfuSe memory layout: bad sector description "${seg.trim()}" in "${s}"`);
+        if (!m) throw new Error(T('DfuSe memory layout: bad sector description "{0}" in "{1}"', seg.trim(), s));
         const count = parseInt(m[1], 10);
         const size = parseInt(m[2], 10) * { '': 1, B: 1, K: 1024, M: 1048576 }[m[3].toUpperCase()];
         const p = m[4].toLowerCase().charCodeAt(0) - 96;
-        if (!count || !size) throw new Error(`DfuSe memory layout: empty sector description "${seg.trim()}"`);
+        if (!count || !size) throw new Error(T('DfuSe memory layout: empty sector description "{0}"', seg.trim()));
         segments.push({ start: at, count, size, readable: !!(p & 1), erasable: !!(p & 2), writable: !!(p & 4) });
         at += count * size;
       }
@@ -100,7 +101,7 @@
     const pages = [];
     for (let a = start; a < end;) {
       const p = pageAt(layout, a);
-      if (!p) throw new Error(`address ${hex8(a)} is outside the flash`);
+      if (!p) throw new Error(T('address {0} is outside the flash', hex8(a)));
       pages.push(p);
       a = p.start + p.size;
     }
@@ -112,7 +113,7 @@
   }
   function describeLayout(layout) {
     const segs = layout.segments.map((s) => `${s.count} × ${kb(s.size)}`).join(' + ');
-    return `${layout.name} at ${hex8(layout.start)}, ${segs} = ${kb(layout.size)}`;
+    return T('{0} at {1}, {2} = {3}', layout.name, hex8(layout.start), segs, kb(layout.size));
   }
 
   // ---------- firmware image formats ----------
@@ -120,10 +121,10 @@
   // merge turns [{addr, data}] into one image from the lowest address,
   // gaps filled with 0xFF (erased flash).
   function merge(chunks, what) {
-    if (!chunks.length) throw new Error(`${what}: no data`);
+    if (!chunks.length) throw new Error(T('{0}: no data', what));
     let lo = Infinity, hi = 0;
     for (const c of chunks) { lo = Math.min(lo, c.addr); hi = Math.max(hi, c.addr + c.data.length); }
-    if (hi - lo > 16 * 1048576) throw new Error(`${what}: data spread over ${kb(hi - lo)} (${hex8(lo)}–${hex8(hi)}), not a firmware image`);
+    if (hi - lo > 16 * 1048576) throw new Error(T('{0}: data spread over {1} ({2}–{3}), not a firmware image', what, kb(hi - lo), hex8(lo), hex8(hi)));
     const out = new Uint8Array(hi - lo).fill(0xff);
     for (const c of chunks) out.set(c.data, c.addr - lo);
     return { base: lo, data: out };
@@ -138,11 +139,11 @@
       const line = raw.trim();
       if (!line) continue;
       if (eof) break;
-      if (line[0] !== ':' || !/^:([0-9a-f]{2})+$/i.test(line)) throw new Error(`Intel HEX line ${n}: not a record`);
+      if (line[0] !== ':' || !/^:([0-9a-f]{2})+$/i.test(line)) throw new Error(T('Intel HEX line {0}: not a record', n));
       const b = new Uint8Array((line.length - 1) / 2);
       for (let i = 0; i < b.length; i++) b[i] = parseInt(line.substr(1 + 2 * i, 2), 16);
-      if (b.length < 5 || b.length !== b[0] + 5) throw new Error(`Intel HEX line ${n}: bad length`);
-      if (b.reduce((s, v) => s + v, 0) & 0xff) throw new Error(`Intel HEX line ${n}: bad checksum`);
+      if (b.length < 5 || b.length !== b[0] + 5) throw new Error(T('Intel HEX line {0}: bad length', n));
+      if (b.reduce((s, v) => s + v, 0) & 0xff) throw new Error(T('Intel HEX line {0}: bad checksum', n));
       const off = (b[1] << 8) | b[2], type = b[3], d = b.subarray(4, 4 + b[0]);
       switch (type) {
         case 0: chunks.push({ addr: upper + off, data: d.slice() }); break;
@@ -150,10 +151,10 @@
         case 2: upper = ((d[0] << 8) | d[1]) * 16; break;
         case 4: upper = ((d[0] << 8) | d[1]) * 65536; break;
         case 3: case 5: break; // start address: not needed
-        default: throw new Error(`Intel HEX line ${n}: unknown record type ${type}`);
+        default: throw new Error(T('Intel HEX line {0}: unknown record type {1}', n, type));
       }
     }
-    if (!eof) throw new Error('Intel HEX: no end-of-file record (truncated file?)');
+    if (!eof) throw new Error(T('Intel HEX: no end-of-file record (truncated file?)'));
     return merge(chunks, 'Intel HEX');
   }
 
@@ -169,26 +170,26 @@
   // elements of the target for alternate setting 0 (internal flash) are used.
   function parseDfuFile(b) {
     const ascii = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
-    if (b.length < 11 + 16 || ascii(0, 5) !== 'DfuSe') throw new Error('.dfu: not a DfuSe file');
+    if (b.length < 11 + 16 || ascii(0, 5) !== 'DfuSe') throw new Error(T('.dfu: not a DfuSe file'));
     const sfx = b.length - 16;
-    if (ascii(sfx + 8, 3) !== 'UFD' || b[sfx + 11] !== 16) throw new Error('.dfu: no DFU suffix');
-    if (((~crc32(b.subarray(0, b.length - 4))) >>> 0) !== u32(b, b.length - 4)) throw new Error('.dfu: bad CRC (damaged file)');
+    if (ascii(sfx + 8, 3) !== 'UFD' || b[sfx + 11] !== 16) throw new Error(T('.dfu: no DFU suffix'));
+    if (((~crc32(b.subarray(0, b.length - 4))) >>> 0) !== u32(b, b.length - 4)) throw new Error(T('.dfu: bad CRC (damaged file)'));
     const vid = b[sfx + 4] | (b[sfx + 5] << 8), pid = b[sfx + 2] | (b[sfx + 3] << 8);
     const targets = b[10];
     let o = 11;
     const chunks = [];
     for (let t = 0; t < targets; t++) {
-      if (o + 274 > sfx || ascii(o, 6) !== 'Target') throw new Error('.dfu: bad target header');
+      if (o + 274 > sfx || ascii(o, 6) !== 'Target') throw new Error(T('.dfu: bad target header'));
       const alt = b[o + 6], nb = u32(b, o + 270);
       o += 274;
       for (let e = 0; e < nb; e++) {
         const addr = u32(b, o), size = u32(b, o + 4);
-        if (o + 8 + size > sfx) throw new Error('.dfu: element runs past the end of the file');
+        if (o + 8 + size > sfx) throw new Error(T('.dfu: element runs past the end of the file'));
         if (alt === 0) chunks.push({ addr, data: b.slice(o + 8, o + 8 + size) });
         o += 8 + size;
       }
     }
-    if (!chunks.length) throw new Error('.dfu: no data for the internal flash (alternate setting 0)');
+    if (!chunks.length) throw new Error(T('.dfu: no data for the internal flash (alternate setting 0)'));
     const img = merge(chunks, '.dfu');
     img.usbId = `${vid.toString(16).padStart(4, '0')}:${pid.toString(16).padStart(4, '0')}`;
     return img;
@@ -223,36 +224,36 @@
     const t = targetFor(layout);
     const len = img.data.length, end = img.base + len;
     if (!t) {
-      bad(`Unknown flash layout (${describeLayout(layout)}): EasyVNA Web only writes the NanoVNA-H (STM32F072, 128 KB) and the NanoVNA-H4 (STM32F303, 256 KB).`);
-    } else ok(`Device: ${t.name} (${t.mcu}, ${kb(t.flashSize)} flash).`);
+      bad(T('Unknown flash layout ({0}): EasyVNA Web only writes the NanoVNA-H (STM32F072, 128 KB) and the NanoVNA-H4 (STM32F303, 256 KB).', describeLayout(layout)));
+    } else ok(T('Device: {0} ({1}, {2} flash).', t.name, t.mcu, kb(t.flashSize)));
     if (opts.flashSize && opts.flashSize !== layout.size) {
       const want = TARGETS.find((x) => x.flashSize === opts.flashSize);
-      bad(`This firmware is for the ${want ? `${want.name} (${want.mcu}, ${kb(want.flashSize)})` : kb(opts.flashSize) + ' flash'}; ` +
-        `this device has ${kb(layout.size)}${t ? ` (${t.name}, ${t.mcu})` : ''}. Flashing it would not work.`);
+      bad(T('This firmware is for the {0}; this device has {1}{2}. Flashing it would not work.',
+        want ? T('{0} ({1}, {2})', want.name, want.mcu, kb(want.flashSize)) : T('{0} flash', kb(opts.flashSize)),
+        kb(layout.size), t ? ' ' + T('({0}, {1})', t.name, t.mcu) : ''));
     }
-    if (!len) bad('The image is empty.');
-    else if (img.base !== layout.start) bad(`The image starts at ${hex8(img.base)}, not at the start of the flash (${hex8(layout.start)}).`);
-    else if (end > layout.start + layout.size) bad(`The image is too big: ${fmtInt(len)} bytes, the flash has ${fmtInt(layout.size)}.`);
-    else ok(`Size: ${fmtInt(len)} bytes (${kb(len)}), fits in the ${kb(layout.size)} flash.`);
+    if (!len) bad(T('The image is empty.'));
+    else if (img.base !== layout.start) bad(T('The image starts at {0}, not at the start of the flash ({1}).', hex8(img.base), hex8(layout.start)));
+    else if (end > layout.start + layout.size) bad(T('The image is too big: {0} bytes, the flash has {1}.', fmtInt(len), fmtInt(layout.size)));
+    else ok(T('Size: {0} bytes ({1}), fits in the {2} flash.', fmtInt(len), kb(len), kb(layout.size)));
     if (len >= 8 && img.base === layout.start) {
       const sp = u32(img.data, 0), rv = u32(img.data, 4);
       const ramTop = 0x20000000 + (t ? t.ram : 64 * 1024);
-      if ((sp & 3) || sp <= 0x20000000 || sp > ramTop) bad(`Vector table: the initial stack pointer ${hex8(sp)} is not in RAM (0x20000000–${hex8(ramTop)}). Not a firmware for this device, or a damaged file.`);
-      else ok(`Vector table: stack pointer ${hex8(sp)} in RAM.`);
+      if ((sp & 3) || sp <= 0x20000000 || sp > ramTop) bad(T('Vector table: the initial stack pointer {0} is not in RAM (0x20000000–{1}). Not a firmware for this device, or a damaged file.', hex8(sp), hex8(ramTop)));
+      else ok(T('Vector table: stack pointer {0} in RAM.', hex8(sp)));
       const ra = (rv & ~1) >>> 0;
-      if (!(rv & 1) || ra < img.base + 8 || ra >= end) bad(`Vector table: the reset vector ${hex8(rv)} does not point into the image (Thumb code at ${hex8(img.base)}–${hex8(end)}).`);
-      else ok(`Vector table: reset vector ${hex8(rv)} inside the image.`);
-    } else if (len) bad('The image is too short for a vector table.');
+      if (!(rv & 1) || ra < img.base + 8 || ra >= end) bad(T('Vector table: the reset vector {0} does not point into the image (Thumb code at {1}–{2}).', hex8(rv), hex8(img.base), hex8(end)));
+      else ok(T('Vector table: reset vector {0} inside the image.', hex8(rv)));
+    } else if (len) bad(T('The image is too short for a vector table.'));
     if (t) {
       const saveEnd = layout.start + layout.size;
-      const area = `${hex8(t.fwEnd)}–${hex8(saveEnd)}, ${t.slots} calibration slots + configuration`;
+      const area = T('{0}–{1}, {2} calibration slots + configuration', hex8(t.fwEnd), hex8(saveEnd), t.slots);
       if (mode === 'restore') {
-        if (len !== layout.size || img.base !== layout.start) bad(`A full backup is exactly ${fmtInt(layout.size)} bytes (the whole flash); this file has ${fmtInt(len)}.`);
-        else ok(`Full backup: restores the whole flash, the calibration and configuration area (${area}) included.`);
+        if (len !== layout.size || img.base !== layout.start) bad(T('A full backup is exactly {0} bytes (the whole flash); this file has {1}.', fmtInt(layout.size), fmtInt(len)));
+        else ok(T('Full backup: restores the whole flash, the calibration and configuration area ({0}) included.', area));
       } else if (end > t.fwEnd) {
-        bad(`The image ends at ${hex8(end)}, inside the calibration and configuration area (${area}). EasyVNA Web does not overwrite it ` +
-          `with a firmware image; to put back a whole backup, choose "Restore a full backup".`);
-      } else ok(`Calibration and configuration (${area}) are kept: they are not erased.`);
+        bad(T('The image ends at {0}, inside the calibration and configuration area ({1}). EasyVNA Web does not overwrite it with a firmware image; to put back a whole backup, choose "Restore a full backup".', hex8(end), area));
+      } else ok(T('Calibration and configuration ({0}) are kept: they are not erased.', area));
     }
     const valid = checks.every((c) => c.ok);
     return { ok: valid, checks, target: t, plan: valid ? planWrite(layout, img) : null };
@@ -272,10 +273,9 @@
   class DfuError extends Error {
     constructor(msg, info = {}) { super(msg); this.name = 'DfuError'; Object.assign(this, info); }
   }
-  const PROTECTED_MSG = 'The NanoVNA refused to be read: its flash is read-protected (RDP). EasyVNA Web cannot back it up and does not write ' +
-    'firmware without a backup. Removing the read protection erases the whole flash, calibration included, so EasyVNA Web does not offer it.';
-  const statusName = (s) => STATUS_NAMES[s] || 'status ' + s;
-  const stateName = (s) => STATE_NAMES[s] || 'state ' + s;
+  const PROTECTED_MSG = T('The NanoVNA refused to be read: its flash is read-protected (RDP). EasyVNA Web cannot back it up and does not write firmware without a backup. Removing the read protection erases the whole flash, calibration included, so EasyVNA Web does not offer it.');
+  const statusName = (s) => STATUS_NAMES[s] || T('status {0}', s);
+  const stateName = (s) => STATE_NAMES[s] || T('state {0}', s);
   function isDisconnect(e) {
     return !!e && (e.name === 'NetworkError' || e.name === 'NotFoundError' || e.name === 'InvalidStateError' || /disconnect|not found|no device/i.test(e.message || ''));
   }
@@ -296,18 +296,18 @@
     async ctrlOut(request, value, data) {
       const setup = { requestType: 'class', recipient: 'interface', request, value, index: this.ifn };
       const r = data && data.length ? await this.dev.controlTransferOut(setup, data) : await this.dev.controlTransferOut(setup);
-      if (r.status !== 'ok') throw new DfuError(`USB request ${request} ${r.status === 'stall' ? 'stalled' : 'failed (' + r.status + ')'}`, { code: 'stall', request });
+      if (r.status !== 'ok') throw new DfuError(r.status === 'stall' ? T('USB request {0} stalled', request) : T('USB request {0} failed ({1})', request, r.status), { code: 'stall', request });
       return r;
     }
     async ctrlIn(request, value, length) {
       const r = await this.dev.controlTransferIn({ requestType: 'class', recipient: 'interface', request, value, index: this.ifn }, length);
-      if (r.status !== 'ok') throw new DfuError(`USB request ${request} ${r.status === 'stall' ? 'stalled' : 'failed (' + r.status + ')'}`, { code: 'stall', request });
+      if (r.status !== 'ok') throw new DfuError(r.status === 'stall' ? T('USB request {0} stalled', request) : T('USB request {0} failed ({1})', request, r.status), { code: 'stall', request });
       const d = r.data;
       return new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
     }
     async descriptor(type, index, langId, length) {
       const r = await this.dev.controlTransferIn({ requestType: 'standard', recipient: 'device', request: 6, value: (type << 8) | index, index: langId }, length);
-      if (r.status !== 'ok') throw new DfuError('GET_DESCRIPTOR failed');
+      if (r.status !== 'ok') throw new DfuError(T('GET_DESCRIPTOR failed'));
       return new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
     }
     async configDescriptor() {
@@ -364,7 +364,7 @@
       if (!d.configuration) await d.selectConfiguration(1);
       let hit = this.findFlashAlt();
       if (!hit || !hit.name) hit = this.findFlashAlt(await this.interfaceNames());
-      if (!hit || !hit.name) throw new DfuError('This USB device has no DFU "Internal Flash" interface: is it an STM32 in DFU mode (0483:df11)?');
+      if (!hit || !hit.name) throw new DfuError(T('This USB device has no DFU "Internal Flash" interface: is it an STM32 in DFU mode (0483:df11)?'));
       await d.claimInterface(hit.ifn);
       await d.selectAlternateInterface(hit.ifn, hit.alt);
       this.ifn = hit.ifn;
@@ -379,7 +379,7 @@
 
     async getStatus() {
       const b = await this.ctrlIn(REQ.GETSTATUS, 0, 6);
-      if (b.length < 6) throw new DfuError('short DFU_GETSTATUS reply');
+      if (b.length < 6) throw new DfuError(T('short DFU_GETSTATUS reply'));
       return { status: b[0], poll: b[1] | (b[2] << 8) | (b[3] << 16), state: b[4] };
     }
     async getState() { return (await this.ctrlIn(REQ.GETSTATE, 0, 1))[0]; }
@@ -396,7 +396,7 @@
         else if (s.state === ST.dfuDNBUSY) await this.sleep(Math.max(s.poll, 5));
         else await this.abort();
       }
-      throw new DfuError('The bootloader does not return to dfuIDLE.');
+      throw new DfuError(T('The bootloader does not return to dfuIDLE.'));
     }
     // finish polls DFU_GETSTATUS after a DNLOAD until the operation is done,
     // waiting bwPollTimeout between polls.
@@ -405,20 +405,20 @@
       for (;;) {
         let s;
         try { s = await this.getStatus(); } catch (e) {
-          if (e.code === 'stall') { await this.recover(); throw new DfuError(`${what}: the bootloader stalled`, { code: 'stall' }); }
+          if (e.code === 'stall') { await this.recover(); throw new DfuError(T('{0}: the bootloader stalled', what), { code: 'stall' }); }
           throw e;
         }
         if (s.state === ST.dfuDNBUSY || s.state === ST.dfuDNLOAD_SYNC) {
-          if (Date.now() - t0 > this.timeoutMs) throw new DfuError(`${what}: timed out (device busy)`, { code: 'timeout' });
+          if (Date.now() - t0 > this.timeoutMs) throw new DfuError(T('{0}: timed out (device busy)', what), { code: 'timeout' });
           await this.sleep(Math.max(s.poll, 1));
           continue;
         }
         if (s.state === ST.dfuERROR || s.status !== 0) {
           await this.recover();
-          throw new DfuError(`${what} failed: ${statusName(s.status)} (${stateName(s.state)})`, { code: s.status === ERR_VENDOR ? 'protected' : 'status', status: s.status });
+          throw new DfuError(T('{0} failed: {1} ({2})', what, statusName(s.status), stateName(s.state)), { code: s.status === ERR_VENDOR ? 'protected' : 'status', status: s.status });
         }
         if (s.state === ST.dfuDNLOAD_IDLE || s.state === ST.dfuIDLE) return s;
-        throw new DfuError(`${what}: unexpected state ${stateName(s.state)}`);
+        throw new DfuError(T('{0}: unexpected state {1}', what, stateName(s.state)));
       }
     }
     async recover() { try { const s = await this.getStatus(); if (s.state === ST.dfuERROR) await this.clearStatus(); } catch { /* best effort */ } }
@@ -427,8 +427,8 @@
       await this.ctrlOut(REQ.DNLOAD, 0, new Uint8Array(bytes));
       return this.finish(what);
     }
-    setAddress(a) { return this.command([CMD.SET_ADDRESS, ...le32(a)], `Set address ${hex8(a)}`); }
-    erasePage(a) { return this.command([CMD.ERASE, ...le32(a)], `Erase page ${hex8(a)}`); }
+    setAddress(a) { return this.command([CMD.SET_ADDRESS, ...le32(a)], T('Set address {0}', hex8(a))); }
+    erasePage(a) { return this.command([CMD.ERASE, ...le32(a)], T('Erase page {0}', hex8(a))); }
 
     // erase erases the pages one by one (never a mass erase).
     async erase(pages, hooks = {}) {
@@ -459,7 +459,7 @@
           if (hooks.stopped && hooks.stopped()) throw new DfuError('Stopped', { code: 'stopped' });
           const chunk = data.subarray(w.off + o, w.off + Math.min(o + this.xfer, w.len));
           await this.ctrlOut(REQ.DNLOAD, 2 + n, chunk);
-          await this.finish(`Write at ${hex8(w.addr + o)}`);
+          await this.finish(T('Write at {0}', hex8(w.addr + o)));
           if (hooks.progress) hooks.progress(w.off + o + chunk.length, data.length, w.addr + o);
         }
       }
@@ -483,9 +483,9 @@
             try { s = await this.getStatus(); } catch { /* stalled too */ }
             await this.recover();
             if (o === 0 && w.off === 0 && (!s || s.status === ERR_VENDOR || s.state === ST.dfuERROR)) throw new DfuError(PROTECTED_MSG, { code: 'protected' });
-            throw new DfuError(`Read at ${hex8(w.addr + o)} failed${s ? ': ' + statusName(s.status) : ''}`, { code: 'read' });
+            throw new DfuError(T('Read at {0} failed', hex8(w.addr + o)) + (s ? ': ' + statusName(s.status) : ''), { code: 'read' });
           }
-          if (b.length !== want) throw new DfuError(`Read at ${hex8(w.addr + o)}: got ${b.length} bytes instead of ${want}`, { code: 'read' });
+          if (b.length !== want) throw new DfuError(T('Read at {0}: got {1} bytes instead of {2}', hex8(w.addr + o), b.length, want), { code: 'read' });
           out.set(b, w.off + o);
           if (hooks.progress) hooks.progress(w.off + o + want, len, w.addr + o);
         }
@@ -533,7 +533,9 @@
     const v = compare(plan.data, got, plan.start);
     if (v.count) {
       const d = v.diffs[0];
-      throw new DfuError(`Verify failed: ${v.count} byte${v.count === 1 ? '' : 's'} differ, the first at ${hex8(d.addr)} (written 0x${d.want.toString(16).padStart(2, '0')}, read 0x${d.got.toString(16).padStart(2, '0')}).`,
+      const wr = '0x' + d.want.toString(16).padStart(2, '0'), rd = '0x' + d.got.toString(16).padStart(2, '0');
+      throw new DfuError(v.count === 1 ? T('Verify failed: 1 byte differs, at {0} (written {1}, read {2}).', hex8(d.addr), wr, rd)
+        : T('Verify failed: {0} bytes differ, the first at {1} (written {2}, read {3}).', v.count, hex8(d.addr), wr, rd),
         { code: 'verify', diffs: v.diffs, count: v.count });
     }
     phase('done');
@@ -557,7 +559,7 @@
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const view = $('fwView'), body = $('fwBody');
     const hasUSB = !!(navigator.usb && navigator.usb.requestDevice);
-    const NO_USB = 'Firmware update needs WebUSB: Chrome or Edge on a computer (Windows, macOS, Linux, ChromeOS).';
+    const NO_USB = T('Firmware update needs WebUSB: Chrome or Edge on a computer (Windows, macOS, Linux, ChromeOS).');
     const U = {
       dev: null, dfu: null, err: '', busy: '', stop: false,
       choice: 'easyvna', file: null, fileErr: '', restore: null, restoreErr: '',
@@ -629,19 +631,19 @@
       let manifest, bytes;
       if (H && typeof H.firmware === 'function') {
         const fw = await H.firmware();
-        if (!fw) throw new Error('this page has no bundled firmware');
+        if (!fw) throw new Error(T('this page has no bundled firmware'));
         ({ manifest, bytes } = fw);
       } else {
         const r = await fetch('firmware/manifest.json', { cache: 'no-store' });
-        if (!r.ok) throw new Error('no bundled firmware (firmware/manifest.json: ' + r.status + ')');
+        if (!r.ok) throw new Error(T('no bundled firmware (firmware/manifest.json: {0})', r.status));
         manifest = await r.json();
         const b = await fetch('firmware/' + encodeURIComponent(manifest.file), { cache: 'no-store' });
-        if (!b.ok) throw new Error(`bundled firmware ${manifest.file}: HTTP ${b.status}`);
+        if (!b.ok) throw new Error(T('bundled firmware {0}: HTTP {1}', manifest.file, b.status));
         bytes = new Uint8Array(await b.arrayBuffer());
       }
       const sum = await sha256(bytes);
-      if (!sum) throw new Error('this browser cannot check the SHA-256 of the bundled firmware (no crypto.subtle), so it is not offered');
-      if (sum !== String(manifest.sha256).toLowerCase()) throw new Error(`the bundled firmware is damaged (SHA-256 ${sum.slice(0, 16)}…, expected ${String(manifest.sha256).slice(0, 16)}…)`);
+      if (!sum) throw new Error(T('this browser cannot check the SHA-256 of the bundled firmware (no crypto.subtle), so it is not offered'));
+      if (sum !== String(manifest.sha256).toLowerCase()) throw new Error(T('the bundled firmware is damaged (SHA-256 {0}…, expected {1}…)', sum.slice(0, 16), String(manifest.sha256).slice(0, 16)));
       const img = F.loadImage(manifest.file, bytes);
       img.version = manifest.version; img.sha256 = sum; img.label = `EasyVNA ${manifest.version}`;
       return { manifest, img, bytes };
@@ -675,8 +677,7 @@
       } catch (e) {
         if (e && e.name === 'NotFoundError') {
           U.driversOpen = true;
-          throw new Error('No device chosen. Put the NanoVNA in DFU mode (see "How to enter DFU mode" below), plug it in and press Connect again: it shows up as "STM32 BOOTLOADER" (USB 0483:df11). ' +
-            'Not in the list? Windows needs the WinUSB driver, Linux a udev rule: see "USB drivers and permissions" below.');
+          throw new Error(T('No device chosen. Put the NanoVNA in DFU mode (see "How to enter DFU mode" below), plug it in and press Connect again: it shows up as "STM32 BOOTLOADER" (USB 0483:df11). Not in the list? Windows needs the WinUSB driver, Linux a udev rule: see "USB drivers and permissions" below.'));
         }
         throw e;
       }
@@ -688,7 +689,7 @@
         await dfu.close();
         if (e && (e.name === 'SecurityError' || e.name === 'NetworkError' || /access denied|unable to claim/i.test(e.message || ''))) {
           U.driversOpen = true;
-          throw new Error(`Could not open the DFU device (${e.message}). On Linux install the udev rule, on Windows the WinUSB driver: see USB drivers and permissions below. Also close other programs using it (STM32CubeProgrammer, dfu-util).`);
+          throw new Error(T('Could not open the DFU device ({0}). On Linux install the udev rule, on Windows the WinUSB driver: see USB drivers and permissions below. Also close other programs using it (STM32CubeProgrammer, dfu-util).', e.message));
         }
         throw e;
       }
@@ -703,28 +704,31 @@
         if (!U.dev || e.device !== U.dev) return;
         U.dev = null; U.dfu = null;
         if (U.busy && U.busy !== 'leave') {
-          U.err = `The NanoVNA was unplugged during "${U.busy}". ${INTERRUPTED}`;
+          U.err = (U.busy === 'backup' ? T('The NanoVNA was unplugged during the backup.') : T('The NanoVNA was unplugged during the firmware update.')) + ' ' + INTERRUPTED;
           U.stop = true;
         }
         render();
       });
     }
 
-    const INTERRUPTED = 'Nothing is lost for good: the DFU bootloader is in ROM, so the NanoVNA can always be put back in DFU mode and flashed again (EasyVNA, any NanoVNA-D release, or your backup).';
+    const INTERRUPTED = T('Nothing is lost for good: the DFU bootloader is in ROM, so the NanoVNA can always be put back in DFU mode and flashed again (EasyVNA, any NanoVNA-D release, or your backup).');
 
     // run wraps a long USB operation: one at a time, progress, errors.
     async function operation(name, fn) {
       if (U.busy) return;
       U.busy = name; U.stop = false; U.err = ''; U.result = null; U.prog = null;
-      U.errTitle = { flash: 'Firmware update failed', backup: 'Backup failed', leave: 'Could not start the firmware' }[name] || 'Problem';
+      U.errTitle = { flash: T('Firmware update failed'), backup: T('Backup failed'), leave: T('Could not start the firmware') }[name] || T('Problem');
       render();
       try { await fn(); } catch (e) {
         console.warn('easyvna-web flasher:', e);
-        if (e && e.code === 'stopped') U.err = `Stopped during ${U.phase || name}. ${U.phase === 'erase' || U.phase === 'write' ? 'The firmware is incomplete now: flash it again before you start it. ' : ''}${INTERRUPTED}`;
+        if (e && e.code === 'stopped') {
+          const during = { backup: T('Stopped during backup.'), erase: T('Stopped during erase.'), write: T('Stopped during write.'), verify: T('Stopped during verify.'), flash: T('Stopped during flash.'), leave: T('Stopped during start.') }[U.phase || name] || T('Stopped.');
+          U.err = during + ' ' + (U.phase === 'erase' || U.phase === 'write' ? T('The firmware is incomplete now: flash it again before you start it.') + ' ' : '') + INTERRUPTED;
+        }
         else if (!U.err) {
           const msg = e && e.message ? e.message : String(e);
           const mid = U.phase === 'erase' || U.phase === 'write' || U.phase === 'verify';
-          U.err = msg + (mid && !(e && e.code === 'protected') ? ` The NanoVNA stays in DFU mode: flash again. ${INTERRUPTED}` : '');
+          U.err = msg + (mid && !(e && e.code === 'protected') ? ' ' + T('The NanoVNA stays in DFU mode: flash again.') + ' ' + INTERRUPTED : '');
         }
         U.phase = U.phase === 'done' ? 'done' : 'failed';
       } finally {
@@ -771,19 +775,19 @@
       const box = document.createElement('div');
       box.id = 'fwAsk'; box.className = 'overlay ask'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
       box.innerHTML = `<div class="askbox panel fwask">
-        <h3>${restore ? 'Restore this full backup?' : `Flash ${esc(img.label || img.name)}?`}</h3>
+        <h3>${restore ? T('Restore this full backup?') : T('Flash {0}?', esc(img.label || img.name))}</h3>
         <ul class="fwlist">
-          <li><b>Device:</b> ${esc(t.name)} (${t.mcu}, ${F.kb(t.flashSize)})${U.dev.serialNumber ? ' · S/N ' + esc(U.dev.serialNumber) : ''}</li>
-          <li><b>Image:</b> ${esc(img.name)}${img.version ? ' · ' + esc(img.version) : ''} · ${F.fmtInt(img.data.length)} bytes${img.sha256 ? ` · SHA-256 ${img.sha256.slice(0, 12)}…` : ''}</li>
-          <li><b>Erase:</b> ${p.pages.length} page${p.pages.length === 1 ? '' : 's'} of ${F.kb(p.pages[0].size)}, ${F.hex8(p.start)}–${F.hex8(last.start + last.size)}, one by one (never a full-chip erase)</li>
-          <li>${restore ? `<b class="fwbad">The calibration and configuration are replaced</b> by those in the backup (${F.hex8(t.fwEnd)}–${F.hex8(p.start + t.flashSize)}).`
-    : `<b>Calibration and configuration are kept</b> (${F.hex8(t.fwEnd)}–${F.hex8(F.FLASH_BASE + t.flashSize)}, ${t.slots} slots + config, not erased).`}</li>
-          <li>${already ? `Backed up in this session: <code>${esc(already)}</code>.` : '<b>First, a full backup</b> of the flash is read and downloaded (about 10 seconds); then erase, write and verify.'}</li>
+          <li><b>${T('Device:')}</b> ${esc(t.name)} (${t.mcu}, ${F.kb(t.flashSize)})${U.dev.serialNumber ? ' · S/N ' + esc(U.dev.serialNumber) : ''}</li>
+          <li><b>${T('Image:')}</b> ${esc(img.name)}${img.version ? ' · ' + esc(img.version) : ''} · ${T('{0} bytes', F.fmtInt(img.data.length))}${img.sha256 ? ` · SHA-256 ${img.sha256.slice(0, 12)}…` : ''}</li>
+          <li><b>${T('Erase:')}</b> ${p.pages.length === 1 ? T('1 page of {0}, {1}–{2}, one by one (never a full-chip erase)', F.kb(p.pages[0].size), F.hex8(p.start), F.hex8(last.start + last.size)) : T('{0} pages of {1}, {2}–{3}, one by one (never a full-chip erase)', p.pages.length, F.kb(p.pages[0].size), F.hex8(p.start), F.hex8(last.start + last.size))}</li>
+          <li>${restore ? T('<b class="fwbad">The calibration and configuration are replaced</b> by those in the backup ({0}–{1}).', F.hex8(t.fwEnd), F.hex8(p.start + t.flashSize))
+    : T('<b>Calibration and configuration are kept</b> ({0}–{1}, {2} slots + config, not erased).', F.hex8(t.fwEnd), F.hex8(F.FLASH_BASE + t.flashSize), t.slots)}</li>
+          <li>${already ? T('Backed up in this session: <code>{0}</code>.', esc(already)) : T('<b>First, a full backup</b> of the flash is read and downloaded (about 10 seconds); then erase, write and verify.')}</li>
         </ul>
-        ${restore ? '<label class="check fwcheck"><input type="checkbox" id="fwAskCheck"> I want to overwrite the calibration and configuration with this backup.</label>' : ''}
-        <p class="small muted">Keep the USB cable plugged in. If it is interrupted anyway, the bootloader is in ROM: the NanoVNA can always be flashed again.</p>
-        <div class="askbtns"><button id="fwAskNo" class="ghost" type="button">Cancel</button>
-          <button id="fwAskYes" class="primary" type="button"${restore ? ' disabled' : ''}>${restore ? 'Restore the whole flash' : `Erase ${p.pages.length} pages and flash`}</button></div></div>`;
+        ${restore ? `<label class="check fwcheck"><input type="checkbox" id="fwAskCheck"> ${T('I want to overwrite the calibration and configuration with this backup.')}</label>` : ''}
+        <p class="small muted">${T('Keep the USB cable plugged in. If it is interrupted anyway, the bootloader is in ROM: the NanoVNA can always be flashed again.')}</p>
+        <div class="askbtns"><button id="fwAskNo" class="ghost" type="button">${T('Cancel')}</button>
+          <button id="fwAskYes" class="primary" type="button"${restore ? ' disabled' : ''}>${restore ? T('Restore the whole flash') : T('Erase {0} pages and flash', p.pages.length)}</button></div></div>`;
       document.body.appendChild(box);
       const close = () => box.remove();
       $('fwAskNo').onclick = close;
@@ -794,7 +798,7 @@
     }
 
     // ----- rendering -----
-    const PHASES = [['backup', 'Backup'], ['erase', 'Erase'], ['write', 'Write'], ['verify', 'Verify'], ['done', 'Done']];
+    const PHASES = [['backup', T('Backup')], ['erase', T('Erase')], ['write', T('Write')], ['verify', T('Verify')], ['done', T('Done')]];
     function paintProgress() {
       const bar = $('fwBar'), txt = $('fwProgText');
       if (!bar || !txt) return;
@@ -802,21 +806,15 @@
       const pct = p && p.total ? Math.round((100 * p.done) / p.total) : 0;
       bar.style.width = pct + '%';
       bar.parentElement.setAttribute('aria-valuenow', String(pct));
-      const verb = { backup: 'Reading', erase: 'Erasing', write: 'Writing', verify: 'Verifying', read: 'Reading' }[U.phase] || '';
-      txt.textContent = p ? `${verb} ${F.hex8(p.addr)} · ${F.kb(p.done)} of ${F.kb(p.total)} (${pct} %)` : `${verb}…`;
+      const verb = { backup: T('Reading'), erase: T('Erasing'), write: T('Writing'), verify: T('Verifying'), read: T('Reading') }[U.phase] || '';
+      txt.textContent = p ? T('{0} {1} · {2} of {3} ({4} %)', verb, F.hex8(p.addr), F.kb(p.done), F.kb(p.total), pct) : `${verb}…`;
     }
     function helpHTML(open) {
-      return `<details class="panel fwhelp" id="fwHelp"${open ? ' open' : ''}><summary>How to enter DFU mode</summary>
+      return `<details class="panel fwhelp" id="fwHelp"${open ? ' open' : ''}><summary>${T('How to enter DFU mode')}</summary>
         <ol class="fwsteps">
-          <li><b>NanoVNA-H4 in DFU mode.</b> From stock firmware: power the H4 off, hold the jog wheel pushed in and switch it on.
-            The screen stays blank and the H4 shows up as USB <code>0483:df11</code> ("STM32 BOOTLOADER").
-            From EasyVNA: type <code>reset dfu</code> in the USB serial shell, or use CONFIG &gt; DFU.
-            The NanoVNA-H (F072) enters DFU the same way (jog wheel pushed in at power-on).</li>
-          <li><b>EasyVNA Web's own connection.</b> In DFU mode the NanoVNA's serial port disappears, so the connection to it ends
-            (and comes back after <b>Start firmware</b>). While it is connected, <b>Reboot into DFU</b> (step 1) sends <code>reset dfu</code> for you.
-            Close other programs that use the DFU device (STM32CubeProgrammer, dfu-util).</li>
-          <li><b>Connect (DFU) finds nothing or cannot open the device?</b> See <i>USB drivers and permissions</i> below
-            (Linux: a udev rule; Windows: the WinUSB driver; macOS: nothing to install).</li>
+          <li>${T('<b>NanoVNA-H4 in DFU mode.</b> From stock firmware: power the H4 off, hold the jog wheel pushed in and switch it on. The screen stays blank and the H4 shows up as USB <code>0483:df11</code> ("STM32 BOOTLOADER"). From EasyVNA: type <code>reset dfu</code> in the USB serial shell, or use CONFIG &gt; DFU. The NanoVNA-H (F072) enters DFU the same way (jog wheel pushed in at power-on).')}</li>
+          <li>${T('<b>EasyVNA Web\'s own connection.</b> In DFU mode the NanoVNA\'s serial port disappears, so the connection to it ends (and comes back after <b>Start firmware</b>). While it is connected, <b>Reboot into DFU</b> (step 1) sends <code>reset dfu</code> for you. Close other programs that use the DFU device (STM32CubeProgrammer, dfu-util).')}</li>
+          <li>${T('<b>Connect (DFU) finds nothing or cannot open the device?</b> See <i>USB drivers and permissions</i> below (Linux: a udev rule; Windows: the WinUSB driver; macOS: nothing to install).')}</li>
         </ol></details>`;
     }
     // dfuUtilHTML: the same job from a terminal with dfu-util, for browsers
@@ -825,29 +823,28 @@
     function dfuUtilHTML(open) {
       const m = U.fw && U.fw.manifest;
       const file = m ? m.file : 'EasyVNA-H4-<version>.bin';
-      const dl = m ? `<button class="primary small" type="button" data-dl-fw>Download ${esc(m.file)}</button>
-          <span class="small muted">EasyVNA ${esc(m.version)}, ${F.fmtInt(m.size)} bytes, SHA-256 <code class="fwsha">${esc(m.sha256)}</code></span>`
-        : `<span class="small muted">${U.fwErr ? esc(U.fwErr) : 'Loading the bundled firmware…'}</span>`;
-      return `<details class="panel fwhelp" id="fwDfuUtil"${open ? ' open' : ''}><summary>Flash with dfu-util instead (command line)</summary>
-        <p class="small muted">Same result from a terminal, without WebUSB (any browser, or no browser at all).
-          dfu-util erases only the pages it writes, so the calibration and configuration are kept.</p>
+      const dl = m ? `<button class="primary small" type="button" data-dl-fw>${T('Download {0}', esc(m.file))}</button>
+          <span class="small muted">${T('EasyVNA {0}, {1} bytes, SHA-256', esc(m.version), F.fmtInt(m.size))} <code class="fwsha">${esc(m.sha256)}</code></span>`
+        : `<span class="small muted">${U.fwErr ? esc(U.fwErr) : T('Loading the bundled firmware…')}</span>`;
+      return `<details class="panel fwhelp" id="fwDfuUtil"${open ? ' open' : ''}><summary>${T('Flash with dfu-util instead (command line)')}</summary>
+        <p class="small muted">${T('Same result from a terminal, without WebUSB (any browser, or no browser at all). dfu-util erases only the pages it writes, so the calibration and configuration are kept.')}</p>
         <ol class="fwsteps">
-          <li><b>Download the firmware:</b> <span class="fwdl">${dl}</span></li>
-          <li><b>Install dfu-util:</b> Debian/Ubuntu <code>sudo apt install dfu-util</code>, Arch <code>sudo pacman -S dfu-util</code>,
-            Fedora <code>sudo dnf install dfu-util</code>, macOS <code>brew install dfu-util</code>, Windows: the release zip from
+          <li><b>${T('Download the firmware:')}</b> <span class="fwdl">${dl}</span></li>
+          <li><b>${T('Install dfu-util:')}</b> Debian/Ubuntu <code>sudo apt install dfu-util</code>, Arch <code>sudo pacman -S dfu-util</code>,
+            Fedora <code>sudo dnf install dfu-util</code>, macOS <code>brew install dfu-util</code>, ${T('Windows: the release zip from')}
             <a href="https://dfu-util.sourceforge.net/releases/" target="_blank" rel="noopener">dfu-util.sourceforge.net</a>
-            (it needs the WinUSB driver too, see <i>USB drivers and permissions</i>).</li>
-          <li><b>Put the NanoVNA in DFU mode</b> (see <i>How to enter DFU mode</i>); <code>dfu-util -l</code> lists it as <code>0483:df11</code>, "@Internal Flash".</li>
-          <li><b>Back up the whole flash</b> (firmware, calibration, configuration):
+            ${T('(it needs the WinUSB driver too, see <i>USB drivers and permissions</i>).')}</li>
+          <li>${T('<b>Put the NanoVNA in DFU mode</b> (see <i>How to enter DFU mode</i>); <code>dfu-util -l</code> lists it as <code>0483:df11</code>, "@Internal Flash".')}</li>
+          <li>${T('<b>Back up the whole flash</b> (firmware, calibration, configuration):')}
             ${pre('fwCmdBackup', 'dfu-util -d 0483:df11 -a 0 -s 0x08000000:262144 -U nanovna-backup.bin')}</li>
-          <li><b>Flash</b> (in the folder where you downloaded it):
+          <li>${T('<b>Flash</b> (in the folder where you downloaded it):')}
             ${pre('fwCmdFlash', `dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D ${file}`)}
-            <code>:leave</code> starts the firmware when done; without it, switch the NanoVNA off and on.</li>
-          <li><b>To go back</b>, write the backup the same way (this one also restores the calibration and configuration):
+            ${T('<code>:leave</code> starts the firmware when done; without it, switch the NanoVNA off and on.')}</li>
+          <li>${T('<b>To go back</b>, write the backup the same way (this one also restores the calibration and configuration):')}
             ${pre('fwCmdRestore', 'dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D nanovna-backup.bin')}</li>
         </ol>
-        <p class="small muted">Linux and macOS can check the download first: <code>sha256sum ${esc(file)}</code> (macOS: <code>shasum -a 256 ${esc(file)}</code>) must print the SHA-256 above.
-          Never use STM32CubeProgrammer's "full chip erase": it wipes the calibration.</p></details>`;
+        <p class="small muted">${T('Linux and macOS can check the download first:')} <code>sha256sum ${esc(file)}</code> (${T('macOS:')} <code>shasum -a 256 ${esc(file)}</code>) ${T('must print the SHA-256 above.')}
+          ${T('Never use STM32CubeProgrammer\'s "full chip erase": it wipes the calibration.')}</p></details>`;
     }
     // detectOS picks the drivers tab to show first.
     function detectOS() {
@@ -870,136 +867,123 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="df11", TAG+="uacce
 ${UDEV_RULES.split('\n').slice(1).join('\n')}
 EOF
 sudo udevadm control --reload-rules && sudo udevadm trigger`;
-    const copyBtn = (id) => `<button class="ghost small fwcopy" type="button" data-copy="${id}">Copy</button>`;
+    const copyBtn = (id) => `<button class="ghost small fwcopy" type="button" data-copy="${id}">${T('Copy')}</button>`;
     const pre = (id, text) => `<div class="fwprewrap">${copyBtn(id)}<pre class="fwpre" id="${id}">${esc(text)}</pre></div>`;
     function driversHTML(open) {
       const os = U.os || (U.os = detectOS());
       const tabs = [['linux', 'Linux'], ['macos', 'macOS'], ['windows', 'Windows'], ['chromeos', 'ChromeOS']];
       const body = {
-        linux: `<p>Chrome reads and writes the NanoVNA through <code>/dev</code>: your user needs permission on the
-            serial port (normal mode, <code>0483:5740</code>) and on the USB device (DFU mode, <code>0483:df11</code>).
-            Without it, the device is listed but cannot be opened (or is not listed at all).</p>
+        linux: `<p>${T('Chrome reads and writes the NanoVNA through <code>/dev</code>: your user needs permission on the serial port (normal mode, <code>0483:5740</code>) and on the USB device (DFU mode, <code>0483:df11</code>). Without it, the device is listed but cannot be opened (or is not listed at all).')}</p>
           <ol class="fwsteps">
-            <li><b>Install the udev rule</b> (once): it gives the logged-in user access to the NanoVNA in both modes, and keeps
-              ModemManager away from its serial port. Paste in a terminal:
+            <li>${T('<b>Install the udev rule</b> (once): it gives the logged-in user access to the NanoVNA in both modes, and keeps ModemManager away from its serial port. Paste in a terminal:')}
               ${pre('fwUdevInstall', UDEV_INSTALL)}
-              The file name must sort before <code>73-seat-late.rules</code> for <code>uaccess</code> to work: keep <code>70-</code>.</li>
-            <li><b>Unplug the NanoVNA and plug it in again</b>, then press Connect.</li>
-            <li><b>Check:</b> <code>lsusb -d 0483:</code> lists <code>0483:5740</code> (normal mode) or <code>0483:df11</code>
-              (DFU mode, "STM Device in DFU Mode"). Nothing listed: try another (data) cable or USB port.</li>
-            <li><b>Serial port only, without the rule:</b> add yourself to the serial group, then log out and in again:
+              ${T('The file name must sort before <code>73-seat-late.rules</code> for <code>uaccess</code> to work: keep <code>70-</code>.')}</li>
+            <li>${T('<b>Unplug the NanoVNA and plug it in again</b>, then press Connect.')}</li>
+            <li>${T('<b>Check:</b> <code>lsusb -d 0483:</code> lists <code>0483:5740</code> (normal mode) or <code>0483:df11</code> (DFU mode, "STM Device in DFU Mode"). Nothing listed: try another (data) cable or USB port.')}</li>
+            <li>${T('<b>Serial port only, without the rule:</b> add yourself to the serial group, then log out and in again:')}
               ${pre('fwGroup', 'sudo usermod -aG uucp "$USER"     # Arch, Manjaro\nsudo usermod -aG dialout "$USER"  # Debian, Ubuntu, Fedora, openSUSE')}
-              The group does not cover DFU mode: the firmware update needs the rule.</li>
-            <li><b>Chromium installed as a Snap</b> (Ubuntu): also allow raw USB, <code>sudo snap connect chromium:raw-usb</code>.</li>
+              ${T('The group does not cover DFU mode: the firmware update needs the rule.')}</li>
+            <li>${T('<b>Chromium installed as a Snap</b> (Ubuntu): also allow raw USB, <code>sudo snap connect chromium:raw-usb</code>.')}</li>
           </ol>
-          <details class="fwmore"><summary>The rule file itself</summary>${pre('fwUdevRules', UDEV_RULES)}</details>`,
-        macos: `<p><b>Nothing to install.</b> macOS has the drivers for both modes built in, and Chrome or Edge can use them directly.</p>
+          <details class="fwmore"><summary>${T('The rule file itself')}</summary>${pre('fwUdevRules', UDEV_RULES)}</details>`,
+        macos: `<p>${T('<b>Nothing to install.</b> macOS has the drivers for both modes built in, and Chrome or Edge can use them directly.')}</p>
           <ol class="fwsteps">
-            <li><b>Normal mode</b>: the NanoVNA appears as a serial port (<code>/dev/cu.usbmodem…</code>); Connect lists it by name.</li>
-            <li><b>DFU mode</b>: it appears as <b>STM32 BOOTLOADER</b> in the Connect (DFU) list.</li>
-            <li><b>Not listed?</b> Check that macOS sees it: Apple menu &gt; About This Mac &gt; More Info &gt; System Report &gt; USB,
-              or in a terminal:
+            <li>${T('<b>Normal mode</b>: the NanoVNA appears as a serial port (<code>/dev/cu.usbmodem…</code>); Connect lists it by name.')}</li>
+            <li>${T('<b>DFU mode</b>: it appears as <b>STM32 BOOTLOADER</b> in the Connect (DFU) list.')}</li>
+            <li>${T('<b>Not listed?</b> Check that macOS sees it: Apple menu &gt; About This Mac &gt; More Info &gt; System Report &gt; USB, or in a terminal:')}
               ${pre('fwMacCheck', 'system_profiler SPUSBDataType | grep -B2 -A6 -i -E "nanovna|stm32|0x0483"')}
-              Not there: use a data cable (some only charge), another port, or no hub. On some Macs, allow the accessory
-              to connect when macOS asks (System Settings &gt; Privacy &amp; Security &gt; Allow accessories to connect).</li>
+              ${T('Not there: use a data cable (some only charge), another port, or no hub. On some Macs, allow the accessory to connect when macOS asks (System Settings &gt; Privacy &amp; Security &gt; Allow accessories to connect).')}</li>
           </ol>`,
         windows: `<ol class="fwsteps">
-            <li><b>Normal mode: nothing to install.</b> Windows 10 and 11 use their built-in driver: the NanoVNA is a
-              <i>USB Serial Device (COMx)</i> under Device Manager &gt; Ports. Never put WinUSB on it: Web Serial would lose it.</li>
-            <li><b>DFU mode: install WinUSB once</b> (a browser can only reach a USB device that uses the WinUSB driver;
-              Windows installs none, or ST's own DFU driver if you have STM32CubeProgrammer):
+            <li>${T('<b>Normal mode: nothing to install.</b> Windows 10 and 11 use their built-in driver: the NanoVNA is a <i>USB Serial Device (COMx)</i> under Device Manager &gt; Ports. Never put WinUSB on it: Web Serial would lose it.')}</li>
+            <li>${T('<b>DFU mode: install WinUSB once</b> (a browser can only reach a USB device that uses the WinUSB driver; Windows installs none, or ST\'s own DFU driver if you have STM32CubeProgrammer):')}
               <ol class="fwsub">
-                <li>Put the NanoVNA in DFU mode and plug it in.</li>
-                <li>Download and run <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> (no install needed; allow it to change the system).</li>
-                <li>Menu <b>Options &gt; List All Devices</b>.</li>
-                <li>In the list, pick <b>STM32 BOOTLOADER</b>. <b>Check that USB ID reads <code>0483 DF11</code></b>; if it shows anything else
-                  (your mouse, keyboard, the NanoVNA's <code>0483 5740</code>…), stop: that is the wrong device.</li>
-                <li>On the right of the green arrow choose <b>WinUSB</b>, then press <b>Replace Driver</b> (or <b>Install Driver</b>). It takes up to a minute.</li>
-                <li>Back here, press <b>Connect (DFU)</b>. Windows keeps this driver for the NanoVNA's DFU mode on this PC: you do this once.</li>
+                <li>${T('Put the NanoVNA in DFU mode and plug it in.')}</li>
+                <li>${T('Download and run')} <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> ${T('(no install needed; allow it to change the system).')}</li>
+                <li>${T('Menu <b>Options &gt; List All Devices</b>.')}</li>
+                <li>${T('In the list, pick <b>STM32 BOOTLOADER</b>. <b>Check that USB ID reads <code>0483 DF11</code></b>; if it shows anything else (your mouse, keyboard, the NanoVNA\'s <code>0483 5740</code>…), stop: that is the wrong device.')}</li>
+                <li>${T('On the right of the green arrow choose <b>WinUSB</b>, then press <b>Replace Driver</b> (or <b>Install Driver</b>). It takes up to a minute.')}</li>
+                <li>${T('Back here, press <b>Connect (DFU)</b>. Windows keeps this driver for the NanoVNA\'s DFU mode on this PC: you do this once.')}</li>
               </ol></li>
-            <li><b>dfu-util</b> works with WinUSB too. <b>STM32CubeProgrammer</b> needs ST's driver: to go back, Device Manager &gt;
-              STM32 BOOTLOADER &gt; Uninstall device, tick <i>Attempt to remove the driver</i>, then unplug and plug in again.</li>
-            <li><b>WinUSB landed on the wrong device</b> (e.g. the COM port is gone): Device Manager &gt; that device &gt; Uninstall device,
-              tick <i>Attempt to remove the driver</i>, unplug and plug in again; Windows puts its own driver back.</li>
+            <li>${T('<b>dfu-util</b> works with WinUSB too. <b>STM32CubeProgrammer</b> needs ST\'s driver: to go back, Device Manager &gt; STM32 BOOTLOADER &gt; Uninstall device, tick <i>Attempt to remove the driver</i>, then unplug and plug in again.')}</li>
+            <li>${T('<b>WinUSB landed on the wrong device</b> (e.g. the COM port is gone): Device Manager &gt; that device &gt; Uninstall device, tick <i>Attempt to remove the driver</i>, unplug and plug in again; Windows puts its own driver back.')}</li>
           </ol>`,
-        chromeos: `<p><b>Nothing to install.</b> Chrome on a Chromebook reaches the NanoVNA in both modes directly: press Connect
-            (normal mode) or Connect (DFU) and pick it in the list. If ChromeOS asks where to connect a new USB device, choose Chrome, not Linux.</p>`,
+        chromeos: `<p>${T('<b>Nothing to install.</b> Chrome on a Chromebook reaches the NanoVNA in both modes directly: press Connect (normal mode) or Connect (DFU) and pick it in the list. If ChromeOS asks where to connect a new USB device, choose Chrome, not Linux.')}</p>`,
       }[os];
-      return `<details class="panel fwhelp fwdrivers" id="fwDrivers"${open ? ' open' : ''}><summary>USB drivers and permissions (Linux, macOS, Windows)</summary>
+      return `<details class="panel fwhelp fwdrivers" id="fwDrivers"${open ? ' open' : ''}><summary>${T('USB drivers and permissions (Linux, macOS, Windows)')}</summary>
         <div class="fwtabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" class="fwtab${k === os ? ' on' : ''}" aria-selected="${k === os}" data-os="${k}">${n}</button>`).join('')}</div>
         <div class="fwtabbody" id="fwDriversBody" data-os="${os}">${body}</div></details>`;
     }
     function licenceHTML() {
       if (!U.fw) return '';
       const m = U.fw.manifest;
-      return `<p class="small muted fwlic">The bundled firmware, ${esc(m.file)} (EasyVNA ${esc(m.version)}, for the ${esc(m.target)}), is free software under the
-        ${esc(m.license || 'GPL-3.0')} licence: <a href="${esc(m.source)}" target="_blank" rel="noopener">source code and release</a>. It comes with no warranty.</p>`;
+      return `<p class="small muted fwlic">${T('The bundled firmware, {0} (EasyVNA {1}, for the {2}), is free software under the {3} licence: <a href="{4}" target="_blank" rel="noopener">source code and release</a>. It comes with no warranty.', esc(m.file), esc(m.version), esc(m.target), esc(m.license || 'GPL-3.0'), esc(m.source))}</p>`;
     }
     // serialHTML: the app's own (serial) connection to the NanoVNA, with
     // "Reboot into DFU" when the firmware has a reset command.
     function serialHTML() {
       const conn = appConnected();
       if (!conn) return '';
-      return `<div class="small fwserial" id="fwSerial">EasyVNA Web is connected to ${esc(conn.info.model)} over USB serial now.
-        ${dfuRebootAvailable() ? '<button id="fwRebootDFU" class="ghost small" type="button">Reboot into DFU</button> sends it <code>reset dfu</code> (firmware with DFU support); the serial connection ends.'
-    : 'Put it in DFU mode on the device itself: the serial connection ends by itself.'}</div>`;
+      return `<div class="small fwserial" id="fwSerial">${T('EasyVNA Web is connected to {0} over USB serial now.', esc(conn.info.model))}
+        ${dfuRebootAvailable() ? `<button id="fwRebootDFU" class="ghost small" type="button">${T('Reboot into DFU')}</button> ${T('sends it <code>reset dfu</code> (firmware with DFU support); the serial connection ends.')}`
+    : T('Put it in DFU mode on the device itself: the serial connection ends by itself.')}</div>`;
     }
     function deviceHTML() {
       if (!hasUSB) {
-        return `<div class="wbanner bad" id="fwNoUSB"><span class="wi">!</span><div><b>${NO_USB}</b>This browser has no WebUSB, so it cannot reach the NanoVNA in DFU mode.
-          ${root.isSecureContext === false ? ' WebUSB also needs a secure page (https://, http://localhost or a local file).' : ''}
-          The rest of EasyVNA Web works here; to update the firmware use Chrome or Edge, or <code>dfu-util</code> (see the firmware's README).</div></div>`;
+        return `<div class="wbanner bad" id="fwNoUSB"><span class="wi">!</span><div><b>${NO_USB}</b>${T('This browser has no WebUSB, so it cannot reach the NanoVNA in DFU mode.')}
+          ${root.isSecureContext === false ? ' ' + T('WebUSB also needs a secure page (https://, http://localhost or a local file).') : ''}
+          ${T('The rest of EasyVNA Web works here; to update the firmware use Chrome or Edge, or <code>dfu-util</code> (see the firmware\'s README).')}</div></div>`;
       }
       if (!U.dfu) {
-        return `<div class="panel fwdev"><div class="step"><span class="num">1</span>Connect the NanoVNA in DFU mode</div>
-          <div class="stepsub">Put it in DFU mode (see <i>How to enter DFU mode</i> below), plug it in, then press Connect and pick <b>STM32 BOOTLOADER</b>.</div>
-          <div class="row"><button id="fwConnect" class="primary bigbtn" type="button"${U.busy ? ' disabled' : ''}>Connect (DFU)</button></div>${serialHTML()}</div>`;
+        return `<div class="panel fwdev"><div class="step"><span class="num">1</span>${T('Connect the NanoVNA in DFU mode')}</div>
+          <div class="stepsub">${T('Put it in DFU mode (see <i>How to enter DFU mode</i> below), plug it in, then press Connect and pick <b>STM32 BOOTLOADER</b>.')}</div>
+          <div class="row"><button id="fwConnect" class="primary bigbtn" type="button"${U.busy ? ' disabled' : ''}>${T('Connect (DFU)')}</button></div>${serialHTML()}</div>`;
       }
       const L = U.dfu.layout, t = U.dfu.target;
-      return `<div class="panel fwdev"><div class="step"><span class="num">1</span>Connected</div>
-        <div class="fwchips"><span class="fwchip ${t ? 'good' : 'bad'}" id="fwTarget">${t ? `${esc(t.name)} · ${t.mcu} · ${F.kb(t.flashSize)}` : `unknown device · ${F.kb(L.size)}`}</span>
-          <span class="fwchip">${esc(U.dev.productName || 'DFU device')}${U.dev.serialNumber ? ' · S/N ' + esc(U.dev.serialNumber) : ''}</span></div>
-        <div class="small muted" id="fwLayout">${esc(F.describeLayout(L))} · transfers of ${U.dfu.xfer} bytes</div>
-        ${t ? '' : '<div class="small fwbad">EasyVNA Web does not know this flash layout: it can back it up, but it will not write to it.</div>'}
-        <div class="row"><button id="fwStart" class="ghost" type="button"${U.busy ? ' disabled' : ''} title="Leave DFU mode and run the firmware in flash">Start firmware</button>
-          <button id="fwDisconnect" class="ghost" type="button"${U.busy ? ' disabled' : ''}>Disconnect</button></div></div>`;
+      return `<div class="panel fwdev"><div class="step"><span class="num">1</span>${T('Connected')}</div>
+        <div class="fwchips"><span class="fwchip ${t ? 'good' : 'bad'}" id="fwTarget">${t ? `${esc(t.name)} · ${t.mcu} · ${F.kb(t.flashSize)}` : T('unknown device · {0}', F.kb(L.size))}</span>
+          <span class="fwchip">${esc(U.dev.productName || T('DFU device'))}${U.dev.serialNumber ? ' · S/N ' + esc(U.dev.serialNumber) : ''}</span></div>
+        <div class="small muted" id="fwLayout">${esc(F.describeLayout(L))} · ${T('transfers of {0} bytes', U.dfu.xfer)}</div>
+        ${t ? '' : `<div class="small fwbad">${T('EasyVNA Web does not know this flash layout: it can back it up, but it will not write to it.')}</div>`}
+        <div class="row"><button id="fwStart" class="ghost" type="button"${U.busy ? ' disabled' : ''} title="${T('Leave DFU mode and run the firmware in flash')}">${T('Start firmware')}</button>
+          <button id="fwDisconnect" class="ghost" type="button"${U.busy ? ' disabled' : ''}>${T('Disconnect')}</button></div></div>`;
     }
     function backupHTML() {
       const key = U.dfu ? devKey() : '';
       const done = key && U.dumped.get(key);
       const list = U.backups.map((b) => `<tr><td><code>${esc(b.name)}</code></td><td>${new Date(b.date).toLocaleString()}</td><td>${F.kb(b.size)}</td>
-        <td><button class="ghost small" type="button" data-dl="${esc(b.name)}">Download</button>
-        <button class="ghost small" type="button" data-restore="${esc(b.name)}">Restore…</button></td></tr>`).join('');
-      return `<div class="panel"><div class="step"><span class="num">2</span>Back up</div>
-        <div class="stepsub">Reads the whole flash (firmware, calibration, configuration) into a <code>.bin</code> file. A backup is made by itself before any write.</div>
-        <div class="row"><button id="fwBackup" class="${U.dfu && !done ? 'primary' : 'ghost'}" type="button"${!U.dfu || U.busy ? ' disabled' : ''}>Back up the flash${U.dfu ? ` (${F.kb(U.dfu.layout.size)})` : ''}</button>
-          <span class="small muted" id="fwBackupState">${done ? `✓ backed up in this session: <code>${esc(done)}</code>` : U.dfu ? 'not backed up yet in this session' : 'connect first'}</span></div>
-        ${list ? `<div class="small muted">Latest backups kept in this browser (also saved as files):</div><div class="histwrap"><table class="hist fwbackups"><tbody>${list}</tbody></table></div>` : ''}</div>`;
+        <td><button class="ghost small" type="button" data-dl="${esc(b.name)}">${T('Download')}</button>
+        <button class="ghost small" type="button" data-restore="${esc(b.name)}">${T('Restore…')}</button></td></tr>`).join('');
+      return `<div class="panel"><div class="step"><span class="num">2</span>${T('Back up')}</div>
+        <div class="stepsub">${T('Reads the whole flash (firmware, calibration, configuration) into a <code>.bin</code> file. A backup is made by itself before any write.')}</div>
+        <div class="row"><button id="fwBackup" class="${U.dfu && !done ? 'primary' : 'ghost'}" type="button"${!U.dfu || U.busy ? ' disabled' : ''}>${T('Back up the flash')}${U.dfu ? ` (${F.kb(U.dfu.layout.size)})` : ''}</button>
+          <span class="small muted" id="fwBackupState">${done ? `✓ ${T('backed up in this session: <code>{0}</code>', esc(done))}` : U.dfu ? T('not backed up yet in this session') : T('connect first')}</span></div>
+        ${list ? `<div class="small muted">${T('Latest backups kept in this browser (also saved as files):')}</div><div class="histwrap"><table class="hist fwbackups"><tbody>${list}</tbody></table></div>` : ''}</div>`;
     }
     function choiceHTML() {
       const m = U.fw && U.fw.manifest;
-      const bundled = m ? `<b>EasyVNA ${esc(m.version)}</b> (bundled) · for the ${esc(m.target)} · ${F.fmtInt(m.size)} bytes
-          <button class="ghost small" type="button" data-dl-fw>Download .bin</button>`
-        : U.fwErr ? `<b>EasyVNA</b> (bundled): <span class="fwbad">${esc(U.fwErr)}</span>` : '<b>EasyVNA</b> (bundled): loading…';
+      const bundled = m ? `${T('<b>EasyVNA {0}</b> (bundled) · for the {1} · {2} bytes', esc(m.version), esc(m.target), F.fmtInt(m.size))}
+          <button class="ghost small" type="button" data-dl-fw>${T('Download .bin')}</button>`
+        : U.fwErr ? `${T('<b>EasyVNA</b> (bundled):')} <span class="fwbad">${esc(U.fwErr)}</span>` : T('<b>EasyVNA</b> (bundled): loading…');
       const f = U.file, r = U.restore;
       const v = verdict(), c = chosen();
       const checks = v ? `<ul class="fwchecks" id="fwChecks">${v.checks.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}"><span>${x.ok ? '✓' : '✗'}</span>${esc(x.text)}</li>`).join('')}</ul>` : '';
-      const why = !c ? (U.choice === 'easyvna' ? (U.fwErr ? '' : 'Loading the bundled firmware…') : 'Choose a file.') : !U.dfu ? 'Connect the NanoVNA (step 1) to check this image against it.' : '';
-      const plan = v && v.ok ? `<div class="small muted" id="fwPlan">Will erase ${v.plan.pages.length} pages (${F.kb(v.plan.eraseBytes)}), write ${F.fmtInt(v.plan.length)} bytes and read them back.</div>` : '';
-      return `<div class="panel"><div class="step"><span class="num">3</span>Flash</div>
-        <div class="choices fwchoices" role="radiogroup" aria-label="Firmware to flash">
+      const why = !c ? (U.choice === 'easyvna' ? (U.fwErr ? '' : T('Loading the bundled firmware…')) : T('Choose a file.')) : !U.dfu ? T('Connect the NanoVNA (step 1) to check this image against it.') : '';
+      const plan = v && v.ok ? `<div class="small muted" id="fwPlan">${T('Will erase {0} pages ({1}), write {2} bytes and read them back.', v.plan.pages.length, F.kb(v.plan.eraseBytes), F.fmtInt(v.plan.length))}</div>` : '';
+      return `<div class="panel"><div class="step"><span class="num">3</span>${T('Flash')}</div>
+        <div class="choices fwchoices" role="radiogroup" aria-label="${T('Firmware to flash')}">
           <label><input type="radio" name="fwChoice" value="easyvna"${U.choice === 'easyvna' ? ' checked' : ''}><span>${bundled}</span></label>
-          <label><input type="radio" name="fwChoice" value="file"${U.choice === 'file' ? ' checked' : ''}><span><b>A firmware file</b> (.bin, .hex or .dfu), e.g. a NanoVNA-D release.
-            ${f ? `<code>${esc(f.name)}</code> · ${F.fmtInt(f.data.length)} bytes · ${f.format}` : ''}${U.fileErr ? `<span class="fwbad"> ${esc(U.fileErr)}</span>` : ''}
-            <button id="fwPickFile" class="ghost small" type="button">Choose file…</button></span></label>
-          <label><input type="radio" name="fwChoice" value="restore"${U.choice === 'restore' ? ' checked' : ''}><span><b>Restore a full backup</b> (writes the calibration and configuration too).
-            ${r ? `<code>${esc(r.name)}</code> · ${F.fmtInt(r.data.length)} bytes` : ''}${U.restoreErr ? `<span class="fwbad"> ${esc(U.restoreErr)}</span>` : ''}
-            <button id="fwPickBackup" class="ghost small" type="button">Choose backup…</button></span></label>
+          <label><input type="radio" name="fwChoice" value="file"${U.choice === 'file' ? ' checked' : ''}><span>${T('<b>A firmware file</b> (.bin, .hex or .dfu), e.g. a NanoVNA-D release.')}
+            ${f ? `<code>${esc(f.name)}</code> · ${T('{0} bytes', F.fmtInt(f.data.length))} · ${f.format}` : ''}${U.fileErr ? `<span class="fwbad"> ${esc(U.fileErr)}</span>` : ''}
+            <button id="fwPickFile" class="ghost small" type="button">${T('Choose file…')}</button></span></label>
+          <label><input type="radio" name="fwChoice" value="restore"${U.choice === 'restore' ? ' checked' : ''}><span>${T('<b>Restore a full backup</b> (writes the calibration and configuration too).')}
+            ${r ? `<code>${esc(r.name)}</code> · ${T('{0} bytes', F.fmtInt(r.data.length))}` : ''}${U.restoreErr ? `<span class="fwbad"> ${esc(U.restoreErr)}</span>` : ''}
+            <button id="fwPickBackup" class="ghost small" type="button">${T('Choose backup…')}</button></span></label>
         </div>
         <input type="file" id="fwFile" accept=".bin,.hex,.ihex,.dfu" hidden>
         <input type="file" id="fwBackupFile" accept=".bin" hidden>
         ${checks}${why ? `<div class="small muted">${why}</div>` : ''}${plan}
-        <div class="row"><button id="fwFlash" class="primary bigbtn" type="button"${v && v.ok && !U.busy ? '' : ' disabled'}>${U.choice === 'restore' ? 'Restore…' : 'Flash…'}</button></div></div>`;
+        <div class="row"><button id="fwFlash" class="primary bigbtn" type="button"${v && v.ok && !U.busy ? '' : ' disabled'}>${U.choice === 'restore' ? T('Restore…') : T('Flash…')}</button></div></div>`;
     }
     function progressHTML() {
       if (!U.busy && !U.phase) return '';
@@ -1007,27 +991,27 @@ sudo udevadm control --reload-rules && sudo udevadm trigger`;
       const list = U.busy === 'backup' || (!U.busy && U.phase === 'backup') ? PHASES.slice(0, 1) : U.busy === 'leave' ? [] : PHASES;
       const steps = list.map(([k, l], i) => `<span class="fwph${k === U.phase ? ' on' : ''}${idx > i || U.phase === 'done' ? ' past' : ''}">${l}</span>`).join('<span class="arrow" aria-hidden="true">›</span>');
       if (U.busy) {
+        const lc = INTERRUPTED.charAt(0).toLowerCase() + INTERRUPTED.slice(1);
         return `<div class="panel fwprog" id="fwProgress" aria-live="polite"><div class="fwphases">${steps}</div>
           <div class="fwbarwrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fwbar" id="fwBar"></div></div>
-          <div class="row"><span id="fwProgText" class="fwprogtext"></span><span class="spacer"></span><button id="fwStop" class="ghost small" type="button"${U.stop ? ' disabled' : ''}>Stop</button></div>
-          <p class="note">Keep the USB cable plugged in. If this is interrupted (Stop, unplugged, tab closed), ${INTERRUPTED.charAt(0).toLowerCase() + INTERRUPTED.slice(1)}
-            The calibration area is not touched${U.choice === 'restore' && U.busy === 'flash' ? ' except by a restore' : ''}.</p></div>`;
+          <div class="row"><span id="fwProgText" class="fwprogtext"></span><span class="spacer"></span><button id="fwStop" class="ghost small" type="button"${U.stop ? ' disabled' : ''}>${T('Stop')}</button></div>
+          <p class="note">${T('Keep the USB cable plugged in. If this is interrupted (Stop, unplugged, tab closed), {0}', lc)}
+            ${U.choice === 'restore' && U.busy === 'flash' ? T('The calibration area is not touched except by a restore.') : T('The calibration area is not touched.')}</p></div>`;
       }
       if (U.result) {
         const r = U.result;
-        return `<div class="wbanner good fwdone" id="fwDone"><span class="wi">✓</span><div><b>${r.mode === 'restore' ? 'Backup restored and verified' : `Flashed and verified: ${esc(r.img.label || r.img.name)}`}</b>
-          ${F.fmtInt(r.plan.length)} bytes, ${r.plan.pages.length} pages erased and written, read back identical.
-          ${r.mode === 'restore' ? 'Calibration and configuration are those of the backup.' : 'Calibration and configuration were kept.'}
-          <div class="row"><button id="fwStart2" class="primary bigbtn" type="button"${U.dfu ? '' : ' disabled'}>Start firmware</button>
-          <span class="small muted">leaves DFU mode; the NanoVNA restarts and EasyVNA Web can connect to it again.</span></div></div></div>`;
+        return `<div class="wbanner good fwdone" id="fwDone"><span class="wi">✓</span><div><b>${r.mode === 'restore' ? T('Backup restored and verified') : T('Flashed and verified: {0}', esc(r.img.label || r.img.name))}</b>
+          ${T('{0} bytes, {1} pages erased and written, read back identical.', F.fmtInt(r.plan.length), r.plan.pages.length)}
+          ${r.mode === 'restore' ? T('Calibration and configuration are those of the backup.') : T('Calibration and configuration were kept.')}
+          <div class="row"><button id="fwStart2" class="primary bigbtn" type="button"${U.dfu ? '' : ' disabled'}>${T('Start firmware')}</button>
+          <span class="small muted">${T('leaves DFU mode; the NanoVNA restarts and EasyVNA Web can connect to it again.')}</span></div></div></div>`;
       }
       return '';
     }
     function render() {
       if (view.hidden) return;
-      const err = U.err ? `<div class="wbanner bad" id="fwError" role="alert"><span class="wi">!</span><div><b>${esc(U.errTitle || 'Problem')}</b>${esc(U.err)}</div></div>` : '';
-      body.innerHTML = `<div class="stepsub">Back up and update the firmware of a NanoVNA-H4 (or NanoVNA-H) over USB, in DFU mode, with the STM32's built-in bootloader.
-        The calibration and configuration are kept.</div>
+      const err = U.err ? `<div class="wbanner bad" id="fwError" role="alert"><span class="wi">!</span><div><b>${esc(U.errTitle || T('Problem'))}</b>${esc(U.err)}</div></div>` : '';
+      body.innerHTML = `<div class="stepsub">${T('Back up and update the firmware of a NanoVNA-H4 (or NanoVNA-H) over USB, in DFU mode, with the STM32\'s built-in bootloader. The calibration and configuration are kept.')}</div>
         ${err}${progressHTML()}${deviceHTML()}${hasUSB ? backupHTML() + choiceHTML() : ''}${helpHTML(U.helpOpen != null ? U.helpOpen : !U.dfu)}${dfuUtilHTML(U.dfuUtilOpen != null ? U.dfuUtilOpen : !hasUSB)}${driversHTML(!!U.driversOpen)}${licenceHTML()}`;
       paintProgress();
       bind();
@@ -1039,19 +1023,19 @@ sudo udevadm control --reload-rules && sudo udevadm trigger`;
     }
     function bind() {
       const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
-      const act = (fn) => async () => { try { U.errTitle = 'Problem'; await fn(); } catch (e) { U.err = e.message || String(e); } render(); };
+      const act = (fn) => async () => { try { U.errTitle = T('Problem'); await fn(); } catch (e) { U.err = e.message || String(e); } render(); };
       on('fwConnect', act(connect));
       on('fwDisconnect', act(disconnect));
       const start = () => operation('leave', async () => {
         U.phase = '';
         await U.dfu.leave(F.FLASH_BASE);
         U.dev = null; U.dfu = null; U.result = null;
-        toastMsg('Firmware started: the NanoVNA restarts');
+        toastMsg(T('Firmware started: the NanoVNA restarts'));
         const st = appState();
         if (st && !st.connected) setTimeout(() => root.fetch('api/connect', { method: 'POST' }).catch(() => {}), 2500);
       });
       on('fwStart', start); on('fwStart2', start);
-      on('fwBackup', () => operation('backup', async () => { await backup(); U.phase = ''; toastMsg('Backup saved'); }));
+      on('fwBackup', () => operation('backup', async () => { await backup(); U.phase = ''; toastMsg(T('Backup saved')); }));
       on('fwStop', () => { U.stop = true; render(); });
       on('fwFlash', confirmFlash);
       on('fwPickFile', (e) => { e.preventDefault(); $('fwFile').click(); });
@@ -1066,7 +1050,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger`;
           e.preventDefault(); e.stopPropagation(); // inside the radio label: download only, no selection change
           if (!U.fw) return;
           saveBlob(new Blob([U.fw.bytes], { type: 'application/octet-stream' }), U.fw.manifest.file);
-          toastMsg(`Downloading ${U.fw.manifest.file}`);
+          toastMsg(T('Downloading {0}', U.fw.manifest.file));
         };
       }
       const drv = $('fwDrivers');
@@ -1075,9 +1059,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger`;
       for (const b of body.querySelectorAll('[data-copy]')) {
         b.onclick = async () => {
           const el = $(b.dataset.copy);
-          try { await root.navigator.clipboard.writeText(el.textContent); toastMsg('Copied'); } catch (e) {
+          try { await root.navigator.clipboard.writeText(el.textContent); toastMsg(T('Copied')); } catch (e) {
             const r = document.createRange(); r.selectNodeContents(el); const sel = root.getSelection(); sel.removeAllRanges(); sel.addRange(r);
-            toastMsg('Selected: press Ctrl+C to copy');
+            toastMsg(T('Selected: press Ctrl+C to copy'));
           }
         };
       }
@@ -1116,12 +1100,12 @@ sudo udevadm control --reload-rules && sudo udevadm trigger`;
     function dfuRebootAvailable() { const st = appConnected(); return !!(st && st.info && st.info.dfuReboot); }
     async function rebootDFU() {
       const ok = typeof root.ask === 'function'
-        ? await root.ask('Reboot the NanoVNA into DFU mode?', 'EasyVNA Web sends "reset dfu" to the NanoVNA. It restarts in DFU mode (blank screen) and the serial connection ends. Then press Connect (DFU).', 'Reboot into DFU')
+        ? await root.ask(T('Reboot the NanoVNA into DFU mode?'), T('EasyVNA Web sends "reset dfu" to the NanoVNA. It restarts in DFU mode (blank screen) and the serial connection ends. Then press Connect (DFU).'), T('Reboot into DFU'))
         : true;
       if (!ok) return;
       const r = await fetch('api/dfu', { method: 'POST' });
       if (!r.ok) { let m = r.statusText; try { m = (await r.json()).error || m; } catch { /* not JSON */ } throw new Error(m); }
-      toastMsg('Rebooting into DFU mode…');
+      toastMsg(T('Rebooting into DFU mode…'));
     }
 
     // ----- open / close -----
@@ -1135,7 +1119,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger`;
     }
     async function close() {
       if (U.busy && U.busy !== 'leave') {
-        const ok = typeof root.ask === 'function' ? await root.ask('Stop the firmware update?', 'An operation is running. Closing stops it; the NanoVNA stays in DFU mode and can be flashed again.', 'Stop and close') : true;
+        const ok = typeof root.ask === 'function' ? await root.ask(T('Stop the firmware update?'), T('An operation is running. Closing stops it; the NanoVNA stays in DFU mode and can be flashed again.'), T('Stop and close')) : true;
         if (!ok) return;
         U.stop = true;
       }

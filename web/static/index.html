@@ -19,6 +19,7 @@
   <input id="fileInput" type="file" accept=".s1p,.s2p,.csv,.tsv,.txt,.snp" hidden>
   <button id="btnConnect" class="ghost" type="button">Reconnect</button>
   <button id="btnFirmware" class="ghost" type="button" title="Back up or update the NanoVNA firmware over USB (DFU mode)">Firmware</button>
+  <select id="langSel" class="langsel" aria-label="Language" title="Language"></select>
   <button id="btnTheme" class="ghost" type="button" aria-label="Toggle light/dark theme">Theme</button>
 </header>
 
@@ -300,6 +301,8 @@
 
 <div id="measureBar" class="measurebar" role="status" hidden></div>
 <div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button id="toastUndo" class="ghost small" type="button" hidden>Undo</button></div>
+<script src="i18n.js"></script>
+<script src="i18n-fr.js"></script>
 <script src="flasher.js"></script>
 <script src="app.js"></script>
 </body>

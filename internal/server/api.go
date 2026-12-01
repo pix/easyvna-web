@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 	"github.com/pix/easyvna-web/internal/vna"
 )
@@ -106,7 +107,7 @@ func readJSONMax(r *http.Request, v any, max int64) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, max))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("bad JSON: %w", err)
+		return fmt.Errorf("%s: %w", i18n.T("bad JSON"), err)
 	}
 	return nil
 }
@@ -115,7 +116,7 @@ func readJSONMax(r *http.Request, v any, max int64) error {
 func readAll(r *http.Request, limit int64) ([]byte, error) {
 	b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
 	if err != nil {
-		return nil, fmt.Errorf("reading request: %w", err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("reading request"), err)
 	}
 	return b, nil
 }
@@ -158,7 +159,14 @@ func (s *Server) hConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 // errDisconnected is what device() returns after Disconnect, until Connect.
-var errDisconnected = errors.New("disconnected: the NanoVNA is free (its own screen sweeps again). Press Connect to use it")
+var errDisconnected = tErr("disconnected: the NanoVNA is free (its own screen sweeps again). Press Connect to use it")
+
+// tErr is a constant error whose text is translated when it is read, so
+// package-level sentinels follow the current language. Its literal keys are
+// listed in the French catalog like any other text.
+type tErr string
+
+func (e tErr) Error() string { return i18n.T(string(e)) }
 
 // hDisconnect releases the NanoVNA: live sweeping stops, the driver gives
 // the device its own sweep back (NanoVNA-H: `resume`, which `scan` paused)
@@ -197,12 +205,12 @@ func (s *Server) hDFU(w http.ResponseWriter, r *http.Request) {
 	}
 	rb, ok := dev.(vna.DFURebooter)
 	if !ok {
-		writeErr(w, http.StatusNotImplemented, errors.New("this device cannot be rebooted into DFU from EasyVNA Web: use its own DFU procedure"))
+		writeErr(w, http.StatusNotImplemented, errors.New(i18n.T("this device cannot be rebooted into DFU from EasyVNA Web: use its own DFU procedure")))
 		return
 	}
 	if err := rb.RebootDFU(r.Context()); err != nil {
 		if errors.Is(err, errors.ErrUnsupported) {
-			err = errors.New("this firmware has no reset command: enter DFU mode on the device")
+			err = errors.New(i18n.T("this firmware has no reset command: enter DFU mode on the device"))
 		}
 		writeErr(w, http.StatusNotImplemented, err)
 		return
@@ -213,7 +221,7 @@ func (s *Server) hDFU(w http.ResponseWriter, r *http.Request) {
 	if s.dev == dev {
 		s.dev, s.info = nil, nil
 	}
-	s.lastErr = "Rebooted into DFU mode: flash it in Firmware, then press Start firmware there."
+	s.lastErr = i18n.T("Rebooted into DFU mode: flash it in Firmware, then press Start firmware there.")
 	s.mu.Unlock()
 	s.log.Printf("device: rebooted into DFU mode")
 	s.publishState()
@@ -241,7 +249,7 @@ func (s *Server) hProfile(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.profile(req.ID)
 	if !ok {
 		s.mu.Unlock()
-		writeErr(w, 404, fmt.Errorf("unknown profile %q", req.ID))
+		writeErr(w, 404, errors.New(i18n.T("unknown profile %q", req.ID)))
 		return
 	}
 	if s.tune != nil { // switching profile ends TUNE
@@ -265,9 +273,9 @@ func (s *Server) hProfile(w http.ResponseWriter, r *http.Request) {
 		msg = s.applyDeviceProfile(r.Context(), p)
 	case needRecall:
 		if err := s.recall(r.Context(), p.CalSlot); err != nil {
-			msg = "auto-recall failed: " + err.Error()
+			msg = i18n.T("auto-recall failed: %s", err.Error())
 		} else {
-			msg = fmt.Sprintf("recalled the saved %s calibration", s.slotName(p.CalSlot))
+			msg = i18n.T("recalled the saved %s calibration", s.slotName(p.CalSlot))
 		}
 	}
 	s.publishState()
@@ -290,7 +298,7 @@ func (s *Server) hProfileSlot(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Slot < 0 || req.Slot >= max {
 		s.mu.Unlock()
-		writeErr(w, 400, fmt.Errorf("slot must be 0..%d", max-1))
+		writeErr(w, 400, errors.New(i18n.T("slot must be 0..%d", max-1)))
 		return
 	}
 	found := false
@@ -305,7 +313,7 @@ func (s *Server) hProfileSlot(w http.ResponseWriter, r *http.Request) {
 	set := s.settings
 	s.mu.Unlock()
 	if !found {
-		writeErr(w, 404, fmt.Errorf("unknown profile %q", id))
+		writeErr(w, 404, errors.New(i18n.T("unknown profile %q", id)))
 		return
 	}
 	if err := s.store.SaveSettings(set); err != nil {
@@ -331,7 +339,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, ok := customSlot(req.Profile); req.Profile != "" && !ok {
-		writeErr(w, 400, errors.New(`profile must be "custom" or "custom2"`))
+		writeErr(w, 400, errors.New(i18n.T(`profile must be "custom" or "custom2"`)))
 		return
 	}
 	s.mu.Lock()
@@ -352,7 +360,7 @@ func (s *Server) hConfig(w http.ResponseWriter, r *http.Request) {
 	if req.PortExtPs != nil {
 		if *req.PortExtPs < -1e5 || *req.PortExtPs > 1e5 {
 			s.mu.Unlock()
-			writeErr(w, 400, errors.New("port extension out of range (±100 ns)"))
+			writeErr(w, 400, errors.New(i18n.T("port extension out of range (±100 ns)")))
 			return
 		}
 		c.PortExtPs = *req.PortExtPs
@@ -443,7 +451,7 @@ func (s *Server) hLast(w http.ResponseWriter, r *http.Request) {
 	last := s.last
 	s.mu.Unlock()
 	if last == nil {
-		writeErr(w, 404, errors.New("no sweep yet"))
+		writeErr(w, 404, errors.New(i18n.T("no sweep yet")))
 		return
 	}
 	writeJSON(w, 200, last)
@@ -464,7 +472,7 @@ func (s *Server) hExport(w http.ResponseWriter, r *http.Request) {
 		res = s.last
 		s.mu.Unlock()
 		if res == nil {
-			writeErr(w, 404, errors.New("no sweep yet"))
+			writeErr(w, 404, errors.New(i18n.T("no sweep yet")))
 			return
 		}
 	}
@@ -492,14 +500,14 @@ func (s *Server) hExport(w http.ResponseWriter, r *http.Request) {
 		err = rf.WriteTouchstone(&buf, res.Freq, res.complexS11(), nil, comments)
 	case "s2p":
 		if len(res.S21) == 0 {
-			writeErr(w, 400, errors.New("no S21 in this sweep (enable S21 in Advanced)"))
+			writeErr(w, 400, errors.New(i18n.T("no S21 in this sweep (enable S21 in Advanced)")))
 			return
 		}
 		err = rf.WriteTouchstone(&buf, res.Freq, res.complexS11(), res.complexS21(), comments)
 	case "csv":
 		err = rf.WriteCSV(&buf, res.Freq, res.complexS11(), res.complexS21())
 	default:
-		writeErr(w, 400, fmt.Errorf("unknown format %q", format))
+		writeErr(w, 400, errors.New(i18n.T("unknown format %q", format)))
 		return
 	}
 	if err != nil {
@@ -541,7 +549,7 @@ func (s *Server) hSnapSave(w http.ResponseWriter, r *http.Request) {
 	last := s.last
 	s.mu.Unlock()
 	if last == nil {
-		writeErr(w, 409, errors.New("no sweep to save yet"))
+		writeErr(w, 409, errors.New(i18n.T("no sweep to save yet")))
 		return
 	}
 	info, err := s.store.SaveSnapshot(req.Name, last)
@@ -633,7 +641,7 @@ func (s *Server) hCalStep(w http.ResponseWriter, r *http.Request) {
 		req.Fresh = true
 	}
 	s.cal.Flow.Steps[string(step)] = "running"
-	s.cal.Flow.Message = fmt.Sprintf("measuring %s…", strings.ToUpper(string(step)))
+	s.cal.Flow.Message, s.cal.Flow.Failed = i18n.T("measuring %s…", strings.ToUpper(string(step))), false
 	s.mu.Unlock()
 	if tuneClosed {
 		s.publishState()
@@ -681,7 +689,7 @@ func (s *Server) hCalStep(w http.ResponseWriter, r *http.Request) {
 	case vna.CalDone:
 		ok = st.Applied || !st.Known
 		if ok {
-			s.cal.Active = &CalRange{Start: cfg.Start, Stop: cfg.Stop, Points: cfg.Points, Source: "fresh (not saved)"}
+			s.cal.Active = &CalRange{Start: cfg.Start, Stop: cfg.Stop, Points: cfg.Points, Source: i18n.T("fresh (not saved)")}
 		}
 	case vna.CalReset:
 		s.cal.Active = nil
@@ -689,10 +697,10 @@ func (s *Server) hCalStep(w http.ResponseWriter, r *http.Request) {
 	}
 	if ok {
 		s.cal.Flow.Steps[string(step)] = "done"
-		s.cal.Flow.Message = strings.ToUpper(string(step)) + " done"
+		s.cal.Flow.Message, s.cal.Flow.Failed = i18n.T("%s done", strings.ToUpper(string(step))), false
 	} else {
 		s.cal.Flow.Steps[string(step)] = "error"
-		s.cal.Flow.Message = strings.ToUpper(string(step)) + ": firmware did not report it as measured"
+		s.cal.Flow.Message, s.cal.Flow.Failed = i18n.T("%s: firmware did not report it as measured", strings.ToUpper(string(step))), true
 	}
 	s.mu.Unlock()
 	s.publishState()
@@ -702,7 +710,7 @@ func (s *Server) hCalStep(w http.ResponseWriter, r *http.Request) {
 func (s *Server) calFail(step vna.CalStep, err error) {
 	s.mu.Lock()
 	s.cal.Flow.Steps[string(step)] = "error"
-	s.cal.Flow.Message = fmt.Sprintf("%s failed: %v", strings.ToUpper(string(step)), err)
+	s.cal.Flow.Message, s.cal.Flow.Failed = i18n.T("%s failed: %v", strings.ToUpper(string(step)), err), true
 	s.mu.Unlock()
 	s.handleDevErr(err)
 }
@@ -754,10 +762,10 @@ func (s *Server) hCalSave(w http.ResponseWriter, r *http.Request) {
 		rng = *s.cal.Active
 	}
 	s.settings.Slots[slot] = SlotMeta{Profile: cfg.Profile, Start: rng.Start, Stop: rng.Stop, Points: rng.Points, Saved: time.Now()}
-	rng.Source, rng.Slot = "saved as "+s.slotNameLocked(slot), &slot
+	rng.Source, rng.Slot = i18n.T("saved as %s", s.slotNameLocked(slot)), &slot
 	s.cal.Active = &rng
 	s.cal.Flow.Steps["save"] = "done"
-	s.cal.Flow.Message = "saved as " + s.slotNameLocked(slot)
+	s.cal.Flow.Message, s.cal.Flow.Failed = i18n.T("saved as %s", s.slotNameLocked(slot)), false
 	set := s.settings
 	s.mu.Unlock()
 	if err := s.store.SaveSettings(set); err != nil {
@@ -789,7 +797,7 @@ func (s *Server) hCalRecall(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.state().Cal)
 }
 
-var errReadOnly = errors.New("read-only mode: calibration, save and recall are disabled (restart without -readonly)")
+var errReadOnly = tErr("read-only mode: calibration, save and recall are disabled (restart without -readonly)")
 
 // deviceHasProfileLocked reports whether the firmware lists profile id
 // (e.g. "survey" only exists on newer PiX firmware).
@@ -846,7 +854,7 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request, id strin
 			return
 		}
 		if !dp.Cal || dp.Stop <= dp.Start {
-			writeErr(w, 404, fmt.Errorf("no %s range saved yet: set one, calibrate and save", name))
+			writeErr(w, 404, errors.New(i18n.T("no %s range saved yet: set one, calibrate and save", name)))
 			return
 		}
 		start, stop = dp.Start, dp.Stop
@@ -855,9 +863,9 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request, id strin
 		}
 		sl := dp.Slot
 		s.mu.Lock()
-		s.cal.Active = &CalRange{Start: start, Stop: stop, Points: points, Source: "saved as " + name + " (device)", Slot: &sl}
+		s.cal.Active = &CalRange{Start: start, Stop: stop, Points: points, Source: i18n.T("saved as %s (device)", name), Slot: &sl}
 		s.mu.Unlock()
-		msg = fmt.Sprintf("device %s profile applied (%s)", name, mhzRange(start, stop))
+		msg = i18n.T("device %s profile applied (%s)", name, mhzRange(start, stop))
 	case haveMeta:
 		start, stop = meta.Start, meta.Stop
 		if meta.Points > 1 {
@@ -865,13 +873,13 @@ func (s *Server) hCustomProfile(w http.ResponseWriter, r *http.Request, id strin
 		}
 		if auto {
 			if err := s.recall(r.Context(), slot); err != nil {
-				msg = "recall failed: " + err.Error()
+				msg = i18n.T("recall failed: %s", err.Error())
 			} else {
-				msg = fmt.Sprintf("recalled the saved %s calibration (%s)", name, mhzRange(start, stop))
+				msg = i18n.T("recalled the saved %s calibration (%s)", name, mhzRange(start, stop))
 			}
 		}
 	default:
-		writeErr(w, 404, fmt.Errorf("no %s range saved yet", name))
+		writeErr(w, 404, errors.New(i18n.T("no %s range saved yet", name)))
 		return
 	}
 	s.mu.Lock()
@@ -899,7 +907,7 @@ func (s *Server) applyDeviceProfile(ctx context.Context, p Profile) string {
 	dp, err := pr.ApplyProfile(ctx, p.ID)
 	if err != nil {
 		s.handleDevErr(err)
-		return "device profile failed: " + err.Error()
+		return i18n.T("device profile failed: %s", err.Error())
 	}
 	s.refreshCal(ctx, dev)
 	s.syncDeviceProfiles(ctx, dev)
@@ -911,10 +919,10 @@ func (s *Server) applyDeviceProfile(ctx context.Context, p Profile) string {
 	}
 	if dp.Cal {
 		sl := dp.Slot
-		s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: "saved as " + s.slotNameLocked(sl) + " (device)", Slot: &sl}
-		return fmt.Sprintf("device profile %s applied, its saved calibration loaded", name)
+		s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: i18n.T("saved as %s (device)", s.slotNameLocked(sl)), Slot: &sl}
+		return i18n.T("device profile %s applied, its saved calibration loaded", name)
 	}
-	return fmt.Sprintf("device profile %s applied; it has no saved calibration yet", name)
+	return i18n.T("device profile %s applied; it has no saved calibration yet", name)
 }
 
 // recall loads a slot and records its range (if EasyVNA Web saved it).
@@ -934,10 +942,10 @@ func (s *Server) recall(ctx context.Context, slot int) error {
 	defer s.mu.Unlock()
 	sl := slot
 	if m, ok := s.settings.Slots[slot]; ok {
-		s.cal.Active = &CalRange{Start: m.Start, Stop: m.Stop, Points: m.Points, Source: "saved as " + s.slotNameLocked(slot), Slot: &sl}
+		s.cal.Active = &CalRange{Start: m.Start, Stop: m.Stop, Points: m.Points, Source: i18n.T("saved as %s", s.slotNameLocked(slot)), Slot: &sl}
 	} else {
 		s.cal.Active = nil // range unknown: not saved by EasyVNA Web
 	}
-	s.cal.Flow.Message = "recalled the saved " + s.slotNameLocked(slot) + " calibration"
+	s.cal.Flow.Message, s.cal.Flow.Failed = i18n.T("recalled the saved %s calibration", s.slotNameLocked(slot)), false
 	return nil
 }

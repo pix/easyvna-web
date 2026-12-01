@@ -5,6 +5,8 @@ import (
 	"math"
 	"math/cmplx"
 	"sort"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // Step is an isolated jump of the reflection between two adjacent sweep
@@ -87,26 +89,25 @@ func StepWarning(steps []Step) *Warning {
 	s := steps[0]
 	where := fmt.Sprintf("%.1f MHz", s.Freq/1e6)
 	if len(steps) > 1 {
-		where += fmt.Sprintf(" (and %d more)", len(steps)-1)
+		where = i18n.T("%.1f MHz (and %d more)", s.Freq/1e6, len(steps)-1)
 	}
-	why := "an instrument artefact"
+	why := i18n.T("an instrument artefact")
 	for _, sw := range []float64{300e6, 900e6, 1500e6} {
 		if math.Abs(s.Freq-sw) < 0.02*sw {
-			why = fmt.Sprintf("the NanoVNA changes harmonic mode at %.0f MHz", sw/1e6)
+			why = i18n.T("the NanoVNA changes harmonic mode at %.0f MHz", sw/1e6)
 		}
 	}
-	return &Warning{Code: "step", Level: "info", Title: "Step in the trace at " + where,
-		Text: fmt.Sprintf("%s between two points: %s. In harmonic mode the H4 really generates a third or a fifth of the frequency, and the antenna reflects that part too, unlike the calibration load: this most likely leaves the step, which a calibration cannot remove. It is an instrument effect, not the antenna; compare values across it with care. The resonance search ignores it. If the step also shows with the 50 Ω load connected, the calibration is stale: recalibrate this range.",
-			stepJumpStr(s), why)}
+	return &Warning{Code: "step", Level: "info", Title: i18n.T("Step in the trace at %s", where),
+		Text: i18n.T("%s between two points: %s.", stepJumpStr(s), why) + " " + i18n.T("In harmonic mode the H4 really generates a third or a fifth of the frequency, and the antenna reflects that part too, unlike the calibration load: this most likely leaves the step, which a calibration cannot remove. It is an instrument effect, not the antenna; compare values across it with care. The resonance search ignores it. If the step also shows with the 50 Ω load connected, the calibration is stale: recalibrate this range.")}
 }
 
 // stepJumpStr describes a jump: by its SWR on both sides, or by |ΔΓ| when the
 // SWR is off scale on both (">99 to >99" says nothing).
 func stepJumpStr(s Step) string {
 	if s.SWRBefore >= 99 && s.SWRAfter >= 99 {
-		return fmt.Sprintf("The reflection jumps by |ΔΓ| %.3f (SWR above 99 on both sides)", s.Jump)
+		return i18n.T("The reflection jumps by |ΔΓ| %.3f (SWR above 99 on both sides)", s.Jump)
 	}
-	return fmt.Sprintf("SWR jumps from %s to %s", swrStr(s.SWRBefore), swrStr(s.SWRAfter))
+	return i18n.T("SWR jumps from %s to %s", swrStr(s.SWRBefore), swrStr(s.SWRAfter))
 }
 
 func swrStr(v float64) string {

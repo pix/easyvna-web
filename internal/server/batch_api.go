@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -51,7 +52,7 @@ func (s *Server) loadBatchFor(id string) (*Batch, error) {
 func batchErr(w http.ResponseWriter, err error) {
 	code := 400
 	if errors.Is(err, fs.ErrNotExist) {
-		code, err = 404, errors.New("no such batch")
+		code, err = 404, errors.New(i18n.T("no such batch"))
 	}
 	writeErr(w, code, err)
 }
@@ -106,14 +107,14 @@ func (s *Server) hBatchCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.Identify || len(cfg.Bands) == 0 {
 		s.mu.Unlock()
-		writeErr(w, 400, errors.New("a batch needs a band profile: tap 433, 869 or 915 first (Find only identifies antennas)"))
+		writeErr(w, 400, errors.New(i18n.T("a batch needs a band profile: tap 433, 869 or 915 first (Find only identifies antennas)")))
 		return
 	}
 	b.Profile, b.Start, b.Stop, b.Points, b.Bands = cfg.Profile, cfg.Start, cfg.Stop, cfg.Points, append(b.Bands, cfg.Bands...)
 	b.Target = cfg.Bands[0].Reference()
-	b.Label = "Custom sweep"
+	b.Label = i18n.T("Custom sweep")
 	if p, ok := s.profile(cfg.Profile); ok {
-		b.Label = p.Label + " MHz profile"
+		b.Label = i18n.T("%s MHz profile", p.Label)
 	}
 	s.mu.Unlock()
 	if err := s.store.SaveBatch(b); err != nil {
@@ -162,9 +163,9 @@ func (s *Server) hBatchControl(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		set = s.setActiveLocked(b)
 		s.mu.Unlock()
-		msg = "no active batch"
+		msg = i18n.T("no active batch")
 		if b != nil {
-			msg = "batch " + b.Name
+			msg = i18n.T("batch %s", b.Name)
 		}
 	}
 	if req.Auto != nil {
@@ -172,16 +173,16 @@ func (s *Server) hBatchControl(w http.ResponseWriter, r *http.Request) {
 		bs := s.batch
 		if bs.cur == nil {
 			s.mu.Unlock()
-			writeErr(w, 409, errors.New("open a batch first"))
+			writeErr(w, 409, errors.New(i18n.T("open a batch first")))
 			return
 		}
 		bs.auto = *req.Auto
 		bs.arr = nil
 		if bs.auto {
 			bs.arr = newArrivalFor(s.hold.cfg, bs.cur)
-			msg = "auto-capture on: connect each antenna, it is captured once steady"
+			msg = i18n.T("auto-capture on: connect each antenna, it is captured once steady")
 		} else {
-			msg = "auto-capture off"
+			msg = i18n.T("auto-capture off")
 		}
 		bs.version++
 		s.mu.Unlock()
@@ -278,7 +279,7 @@ func (s *Server) hBatchDelete(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	s.saveSettingsIf(set)
 	s.publishState()
-	writeJSON(w, 200, map[string]string{"message": "batch " + b.Name + " deleted"})
+	writeJSON(w, 200, map[string]string{"message": i18n.T("batch %s deleted", b.Name)})
 }
 
 func (s *Server) hBatchRestore(w http.ResponseWriter, r *http.Request) {
@@ -286,7 +287,7 @@ func (s *Server) hBatchRestore(w http.ResponseWriter, r *http.Request) {
 	b := s.batch.trash
 	if b == nil || b.ID != r.PathValue("id") {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("nothing to restore"))
+		writeErr(w, 409, errors.New(i18n.T("nothing to restore")))
 		return
 	}
 	s.batch.trash = nil
@@ -371,12 +372,12 @@ func (s *Server) hBatchCapture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishState()
-	msg := fmt.Sprintf("%s captured", a.Label)
+	msg := i18n.T("%s captured", a.Label)
 	switch {
 	case req.Replace > 0:
-		msg = fmt.Sprintf("%s measured again", a.Label)
+		msg = i18n.T("%s measured again", a.Label)
 	case req.Adjust > 0:
-		msg = fmt.Sprintf("%s captured as an adjusted version", a.Label)
+		msg = i18n.T("%s captured as an adjusted version", a.Label)
 	}
 	writeJSON(w, 200, map[string]any{"message": msg, "id": a.ID, "batch": s.viewOf(b)})
 }
@@ -384,7 +385,7 @@ func (s *Server) hBatchCapture(w http.ResponseWriter, r *http.Request) {
 func antennaID(r *http.Request) (int, error) {
 	n, err := strconv.Atoi(r.PathValue("n"))
 	if err != nil || n < 1 {
-		return 0, errors.New("bad antenna number")
+		return 0, errors.New(i18n.T("bad antenna number"))
 	}
 	return n, nil
 }
@@ -413,24 +414,24 @@ func (s *Server) hBatchAntennaEdit(w http.ResponseWriter, r *http.Request) {
 	label := ""
 	if req.Label != nil {
 		if label = strings.TrimSpace(*req.Label); label == "" || len(label) > maxBatchLabel {
-			writeErr(w, 400, fmt.Errorf("give the antenna a label (1-%d characters)", maxBatchLabel))
+			writeErr(w, 400, errors.New(i18n.T("give the antenna a label (1-%d characters)", maxBatchLabel)))
 			return
 		}
 	}
 	if req.Label == nil && req.AdjustedFrom == nil && req.Change == nil && req.TrimMm == nil {
-		writeErr(w, 400, errors.New("nothing to change"))
+		writeErr(w, 400, errors.New(i18n.T("nothing to change")))
 		return
 	}
 	s.changeBatch(w, r, func(b *Batch) (string, error) {
 		i := b.index(n)
 		if i < 0 {
-			return "", fmt.Errorf("no antenna %d in this batch", n)
+			return "", errNoAntenna(n)
 		}
 		var msgs []string
 		if req.Label != nil {
 			old := b.Antennas[i].Label
 			b.Antennas[i].Label = label
-			msgs = append(msgs, fmt.Sprintf("%s renamed %s", old, label))
+			msgs = append(msgs, i18n.T("%s renamed %s", old, label))
 		}
 		change, trim := b.Antennas[i].Change, b.Antennas[i].TrimMm
 		if req.Change != nil {
@@ -455,14 +456,14 @@ func (s *Server) hBatchAntennaEdit(w http.ResponseWriter, r *http.Request) {
 		case req.Change != nil || req.TrimMm != nil:
 			a := &b.Antennas[i]
 			if a.AdjustedFrom == 0 {
-				return "", fmt.Errorf("%s is not an adjusted version: link it to its antenna first", a.Label)
+				return "", errors.New(i18n.T("%s is not an adjusted version: link it to its antenna first", a.Label))
 			}
 			c, t, err := cleanAdjust(change, trim)
 			if err != nil {
 				return "", err
 			}
 			a.Change, a.TrimMm = c, t
-			msgs = append(msgs, a.Label+": adjustment saved")
+			msgs = append(msgs, i18n.T("%s: adjustment saved", a.Label))
 		}
 		return strings.Join(msgs, "; "), nil
 	})
@@ -493,7 +494,7 @@ func (s *Server) changeBatch(w http.ResponseWriter, r *http.Request, f func(b *B
 	if err != nil {
 		s.mu.Unlock()
 		code := 409
-		if strings.HasPrefix(err.Error(), "no antenna") {
+		if hasTag(err, "noantenna") {
 			code = 404
 		}
 		writeErr(w, code, err)
@@ -524,7 +525,7 @@ func (s *Server) hBatchUndo(w http.ResponseWriter, r *http.Request) {
 	prev := s.batch.undo[b.ID]
 	if prev == nil {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("nothing to undo"))
+		writeErr(w, 409, errors.New(i18n.T("nothing to undo")))
 		return
 	}
 	if err := s.store.SaveBatch(prev); err != nil {
@@ -540,7 +541,7 @@ func (s *Server) hBatchUndo(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	s.publishState()
-	writeJSON(w, 200, map[string]any{"message": "restored", "batch": s.viewOf(b)})
+	writeJSON(w, 200, map[string]any{"message": i18n.T("restored"), "batch": s.viewOf(b)})
 }
 
 // ---------- export / import ----------
@@ -605,25 +606,25 @@ func (b *Batch) validate() error {
 	}
 	b.PhotoCaption, b.LinkNote = cleanSmallPrint(b.PhotoCaption), cleanSmallPrint(b.LinkNote)
 	if b.Profile == "" || b.Start <= 0 || b.Stop <= b.Start || b.Points < 3 || b.Points > 10001 || b.Target <= 0 || len(b.Bands) == 0 {
-		return errors.New("the batch has no valid sweep range, target or band")
+		return errors.New(i18n.T("the batch has no valid sweep range, target or band"))
 	}
 	if len(b.Antennas) > maxBatchAntennas {
-		return fmt.Errorf("too many antennas (%d at most)", maxBatchAntennas)
+		return errors.New(i18n.T("too many antennas (%d at most)", maxBatchAntennas))
 	}
 	ok := func(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 	if len(b.Antennas) > 0 && len(b.Freq) != b.Points {
-		return errors.New("the batch's frequency points do not match its point count")
+		return errors.New(i18n.T("the batch's frequency points do not match its point count"))
 	}
 	for i, f := range b.Freq {
 		if !ok(f) || (i > 0 && f <= b.Freq[i-1]) {
-			return errors.New("the batch's frequency points are not increasing")
+			return errors.New(i18n.T("the batch's frequency points are not increasing"))
 		}
 	}
 	seen := map[int]bool{}
 	for i := range b.Antennas {
 		a := &b.Antennas[i]
 		if a.ID < 1 || seen[a.ID] {
-			return errors.New("antenna numbers must be unique and positive")
+			return errors.New(i18n.T("antenna numbers must be unique and positive"))
 		}
 		seen[a.ID] = true
 		if a.ID >= b.NextID {
@@ -634,19 +635,19 @@ func (b *Batch) validate() error {
 			a.Label = fmt.Sprintf("#%d", a.ID)
 		}
 		if len(a.S11) != len(b.Freq) {
-			return fmt.Errorf("antenna %s: %d points, the batch has %d", a.Label, len(a.S11), len(b.Freq))
+			return errors.New(i18n.T("antenna %s: %d points, the batch has %d", a.Label, len(a.S11), len(b.Freq)))
 		}
 		for _, g := range a.S11 {
 			if !ok(g[0]) || !ok(g[1]) || math.Abs(g[0]) > 10 || math.Abs(g[1]) > 10 {
-				return fmt.Errorf("antenna %s: bad S11 value", a.Label)
+				return errors.New(i18n.T("antenna %s: bad S11 value", a.Label))
 			}
 		}
 		var err error
 		if a.Change, a.TrimMm, err = cleanAdjust(a.Change, a.TrimMm); err != nil {
-			return fmt.Errorf("antenna %s: %w", a.Label, err)
+			return fmt.Errorf("%s: %w", i18n.T("antenna %s", a.Label), err)
 		}
 		if a.AdjustedFrom < 0 {
-			return fmt.Errorf("antenna %s: bad adjustedFrom", a.Label)
+			return errors.New(i18n.T("antenna %s: bad adjustedFrom", a.Label))
 		}
 	}
 	return b.checkChains()
@@ -662,23 +663,23 @@ func (s *Server) hBatchImport(w http.ResponseWriter, r *http.Request) {
 	}
 	var ex BatchExport
 	if err := json.Unmarshal(body, &ex); err != nil {
-		writeErr(w, 400, fmt.Errorf("not an EasyVNA Web batch: %w", err))
+		writeErr(w, 400, fmt.Errorf("%s: %w", i18n.T("not an EasyVNA Web batch"), err))
 		return
 	}
 	b := ex.Batch
 	if ex.Format != BatchFormat || b == nil {
-		writeErr(w, 400, errors.New("not an EasyVNA Web batch (format field missing)"))
+		writeErr(w, 400, errors.New(i18n.T("not an EasyVNA Web batch (format field missing)")))
 		return
 	}
 	if ex.Version != 1 {
-		writeErr(w, 400, fmt.Errorf("batch version %d is not supported by this version", ex.Version))
+		writeErr(w, 400, errors.New(i18n.T("batch version %d is not supported by this version", ex.Version)))
 		return
 	}
 	if b.Antennas == nil {
 		b.Antennas = []BatchAntenna{}
 	}
 	if err := b.validate(); err != nil {
-		writeErr(w, 400, fmt.Errorf("cannot import this batch: %w", err))
+		writeErr(w, 400, fmt.Errorf("%s: %w", i18n.T("cannot import this batch"), err))
 		return
 	}
 	if _, err := batchPath(b.ID); err != nil || s.batchExists(b.ID) {
@@ -697,7 +698,7 @@ func (s *Server) hBatchImport(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	s.saveSettingsIf(set)
 	s.publishState()
-	writeJSON(w, 200, map[string]any{"message": fmt.Sprintf("imported %s (%d antennas)", b.Name, len(b.Antennas)), "batch": s.viewOf(b)})
+	writeJSON(w, 200, map[string]any{"message": i18n.T("imported %s (%d antennas)", b.Name, len(b.Antennas)), "batch": s.viewOf(b)})
 }
 
 func (s *Server) batchExists(id string) bool {

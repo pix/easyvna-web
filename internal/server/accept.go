@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -135,7 +136,7 @@ func (s *Server) hAcceptance(w http.ResponseWriter, r *http.Request) {
 	var acc rf.Acceptance
 	if !req.Reset {
 		if req.Accept == nil {
-			writeErr(w, 400, errors.New("give accept or reset"))
+			writeErr(w, 400, errors.New(i18n.T("give accept or reset")))
 			return
 		}
 		a, err := req.Accept.Normalize()

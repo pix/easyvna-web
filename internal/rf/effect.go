@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // BandEffect is the effect of a change (live sweep against the REF trace)
@@ -97,7 +99,7 @@ func BandEffects(freq []float64, d Derived, dips []Dip, rfreq []float64, rd Deri
 			}
 		}
 		fa := a.Freq
-		e := BandEffect{Label: fmt.Sprintf("%.0f MHz dip", a.Freq/1e6), Kind: "dip", Freq: &fa, SWR: a.SWR}
+		e := BandEffect{Label: i18n.T("%.0f MHz dip", a.Freq/1e6), Kind: "dip", Freq: &fa, SWR: a.SWR}
 		if best < 0 {
 			e.Kind = "new"
 		} else {
@@ -105,7 +107,7 @@ func BandEffects(freq []float64, d Derived, dips []Dip, rfreq []float64, rd Deri
 			fr := rdips[best].Freq
 			df := fa - fr
 			e.RefFreq, e.DF, e.RefSWR = &fr, &df, rdips[best].SWR
-			e.Label = fmt.Sprintf("%.0f MHz dip", fr/1e6)
+			e.Label = i18n.T("%.0f MHz dip", fr/1e6)
 		}
 		e.Text = effectText(e)
 		out = append(out, e)
@@ -115,7 +117,7 @@ func BandEffects(freq []float64, d Derived, dips []Dip, rfreq []float64, rd Deri
 			continue
 		}
 		fr := rdips[j].Freq
-		e := BandEffect{Label: fmt.Sprintf("%.0f MHz dip", fr/1e6), Kind: "gone", RefFreq: &fr, RefSWR: rdips[j].SWR}
+		e := BandEffect{Label: i18n.T("%.0f MHz dip", fr/1e6), Kind: "gone", RefFreq: &fr, RefSWR: rdips[j].SWR}
 		e.Text = effectText(e)
 		out = append(out, e)
 	}
@@ -149,9 +151,9 @@ func effectText(e BandEffect) string {
 	var parts []string
 	switch e.Kind {
 	case "new":
-		return fmt.Sprintf("new dip at %.1f MHz (SWR %s)", *e.Freq/1e6, swrShort(e.SWR))
+		return i18n.T("new dip at %.1f MHz (SWR %s)", *e.Freq/1e6, swrShort(e.SWR))
 	case "gone":
-		return fmt.Sprintf("%s: gone", e.Label)
+		return i18n.T("%s: gone", e.Label)
 	}
 	if e.DF != nil {
 		v := math.Round(*e.DF/1e5) / 10
@@ -161,10 +163,10 @@ func effectText(e BandEffect) string {
 			parts = append(parts, fmt.Sprintf("%+.1f MHz", v))
 		}
 	} else if e.Kind == "band" {
-		parts = append(parts, "no dip")
+		parts = append(parts, i18n.T("no dip"))
 	}
 	if e.SWR > 0 && e.RefSWR > 0 && math.Abs(e.SWR-e.RefSWR) >= effectSWRMin && (e.SWR < 99 || e.RefSWR < 99) {
-		parts = append(parts, "SWR "+swrShort(e.RefSWR)+"→"+swrShort(e.SWR))
+		parts = append(parts, i18n.T("SWR %s→%s", swrShort(e.RefSWR), swrShort(e.SWR)))
 	}
 	return e.Label + ": " + strings.Join(parts, ", ")
 }

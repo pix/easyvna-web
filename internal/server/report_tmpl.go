@@ -5,13 +5,13 @@ package server
 // running footer "page X of Y" (CSS @page margin boxes, Chromium-based
 // browsers; other browsers print without the page numbers).
 const reportHTML = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Name}}: EasyVNA antenna report</title>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{t "%s: EasyVNA antenna report" .Name}}</title>
 <style>
 @page {
   margin: 12mm 13mm 15mm 13mm;
-  @bottom-left { content: "EasyVNA Web · report {{.ReportID}} · generated {{time .Generated}}"; font: 7.5pt Helvetica, Arial, sans-serif; color: #666; }
-  @bottom-right { content: "page " counter(page) " of " counter(pages); font: 7.5pt Helvetica, Arial, sans-serif; color: #666; }
+  @bottom-left { content: "{{t "EasyVNA Web · report %s · generated %s" .ReportID (time .Generated)}}"; font: 7.5pt Helvetica, Arial, sans-serif; color: #666; }
+  @bottom-right { content: "{{t "page"}} " counter(page) " {{t "of"}} " counter(pages); font: 7.5pt Helvetica, Arial, sans-serif; color: #666; }
 }
 :root { color-scheme: light; --ink: #1a1a1a; --ink2: #444; --muted: #6b6b6b; --line: #d4d4d0; --soft: #f4f4f1;
   --pass: #0a7d0a; --ok: #b07a00; --fail: #b3261e; --na: #8a8a85; }
@@ -99,92 +99,92 @@ table.dips td:nth-child(-n+8) { white-space: nowrap; }
 
 <header class="rh">
   <div>
-    <div class="kicker">EasyVNA antenna report</div>
+    <div class="kicker">{{t "EasyVNA antenna report"}}</div>
     <h1>{{.Name}}</h1>
     <dl class="meta">
-      <dt>Date</dt><dd>{{time .Generated}}</dd>
-      <dt>Report</dt><dd>{{.ReportID}}</dd>
-      <dt>Device</dt><dd>{{if .Device}}{{.Device}}{{else}}–{{end}}</dd>
-      <dt>Firmware</dt><dd>{{if .Firmware}}{{.Firmware}}{{else}}–{{end}}</dd>
-      <dt>Profile</dt><dd>{{if .Profiles}}{{.Profiles}}{{else}}–{{end}}</dd>
-      <dt>Calibration</dt><dd class="{{if .CalOK}}calok{{else}}calbad{{end}}">{{.CalState}}</dd>
-      {{if .Link}}<dt>Link</dt><dd style="grid-column: span 3" class="link"><a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.LinkText}}</a></dd>{{end}}
+      <dt>{{t "Date"}}</dt><dd>{{time .Generated}}</dd>
+      <dt>{{t "Report"}}</dt><dd>{{.ReportID}}</dd>
+      <dt>{{t "Device"}}</dt><dd>{{if .Device}}{{.Device}}{{else}}–{{end}}</dd>
+      <dt>{{t "Firmware"}}</dt><dd>{{if .Firmware}}{{.Firmware}}{{else}}–{{end}}</dd>
+      <dt>{{t "Profile"}}</dt><dd>{{if .Profiles}}{{.Profiles}}{{else}}–{{end}}</dd>
+      <dt>{{t "Calibration"}}</dt><dd class="{{if .CalOK}}calok{{else}}calbad{{end}}">{{.CalState}}</dd>
+      {{if .Link}}<dt>{{t "Link"}}</dt><dd style="grid-column: span 3" class="link"><a href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{.LinkText}}</a></dd>{{end}}
     </dl>
   </div>
-  {{if or .Photo .QR}}<div class="side"><div class="siderow">{{if .Photo}}<div class="pbox"><div class="photo"><img src="{{.Photo | photo}}" alt="Photo of {{.Name}}"></div></div>{{end}}{{if .QR}}<div class="qrbox">{{.QR}}<span>scan: product link</span></div>{{end}}</div></div>{{end}}
-  <div class="credit"><b>EasyVNA Web</b><br>by PiX<br>{{if .Simulated}}<span class="sim">SIMULATED DATA</span>{{end}}</div>
+  {{if or .Photo .QR}}<div class="side"><div class="siderow">{{if .Photo}}<div class="pbox"><div class="photo"><img src="{{.Photo | photo}}" alt="{{t "Photo of %s" .Name}}"></div></div>{{end}}{{if .QR}}<div class="qrbox">{{.QR}}<span>{{t "scan: product link"}}</span></div>{{end}}</div></div>{{end}}
+  <div class="credit"><b>EasyVNA Web</b><br>{{t "by PiX"}}<br>{{if .Simulated}}<span class="sim">{{t "SIMULATED DATA"}}</span>{{end}}</div>
 </header>
 
 {{range .Warnings}}<div class="warn"><b>{{.Title}}</b>: {{.Text}}</div>{{end}}
 
-{{if .Verdicts}}<h2>Verdict per band</h2>
+{{if .Verdicts}}<h2>{{t "Verdict per band"}}</h2>
 <div class="verdicts">{{range .Verdicts}}
   <div class="vc {{.Class}}">
     <div class="vtop"><div><div class="vband">{{.Band}}</div><div class="vrange">{{.Range}}</div></div><div class="vlabel">{{.Label}}</div></div>
     <div class="vgrid">
-      <div>Worst SWR<b>{{.WorstSWR}}</b>@ {{.WorstAt}}</div>
-      <div>Resonance<b>{{.Resonance}}</b>{{.Offset}}</div>
-      <div>Return loss<b>{{.RL}}</b>worst in band</div>
-      <div>Mismatch loss<b>{{.ML}}</b>worst in band</div>
-      <div>Impedance<b>{{.Z}}</b>@ {{.ZAt}}</div>
-      {{if .BW2}}<div>SWR &lt; 2 bandwidth<b>{{.BW2}}</b></div><div>Q (estimated)<b>{{.Q}}</b></div>{{end}}
+      <div>{{t "Worst SWR"}}<b>{{.WorstSWR}}</b>@ {{.WorstAt}}</div>
+      <div>{{t "Resonance"}}<b>{{.Resonance}}</b>{{.Offset}}</div>
+      <div>{{t "Return loss"}}<b>{{.RL}}</b>{{t "worst in band"}}</div>
+      <div>{{t "Mismatch loss"}}<b>{{.ML}}</b>{{t "worst in band"}}</div>
+      <div>{{t "Impedance"}}<b>{{.Z}}</b>@ {{.ZAt}}</div>
+      {{if .BW2}}<div>{{t "SWR < 2 bandwidth"}}<b>{{.BW2}}</b></div><div>{{t "Q (estimated)"}}<b>{{.Q}}</b></div>{{end}}
     </div>
     {{if .Note}}<div class="vnote">{{.Note}}</div>{{end}}
   </div>{{end}}
 </div>{{end}}
 
-{{if .Notes}}<div class="notes"><b>Notes</b>{{.Notes}}</div>{{end}}
+{{if .Notes}}<div class="notes"><b>{{t "Notes"}}</b>{{.Notes}}</div>{{end}}
 
 {{range .Sections}}<section class="prof">
-  <h2>{{.Label}} <small>· {{if .Res.Source}}opened{{else}}swept{{end}} {{hms .Res.Time}}{{if gt .Res.AvgN 1}} · average of {{.Res.AvgN}}{{end}}</small></h2>
+  <h2>{{.Label}} <small>· {{if .Res.Source}}{{t "opened %s" (hms .Res.Time)}}{{else}}{{t "swept %s" (hms .Res.Time)}}{{end}}{{if gt .Res.AvgN 1}} · {{t "average of %d" .Res.AvgN}}{{end}}</small></h2>
   <div class="card">{{.SWR}}</div>
   <div class="row2"><div><div class="card">{{.RL}}</div><div class="card zplot">{{.Z}}</div></div><div class="card">{{.Smith}}</div></div>
   <table class="kv kv4"><tbody>{{range .KeyRows}}<tr>{{range .}}<td>{{.K}}</td><td>{{.V}}</td>{{end}}</tr>{{end}}</tbody></table>
-  {{with .Res.Ref}}{{if .Effect}}<div class="drift"><b>Change vs {{refname .}}</b> (per band): {{.Effect}}</div>{{end}}{{end}}
-  {{with .Drift}}<div class="drift{{if .Warnings}} dw{{end}}"><b>Antenna history:</b> {{.Line}}{{range .Warnings}}{{if ne .Level "info"}}<br><b>{{.Title}}</b>: {{.Text}}{{else}}<br><span class="vrange">{{.Text}}</span>{{end}}{{end}}</div>{{end}}
-  {{if .Res.Summary.Dips}}<h3>Resonances</h3><table class="dips"><thead><tr><th>#</th><th class="num">MHz</th><th class="num">SWR</th><th class="num">RL</th><th class="num">ML</th><th>Z</th><th class="num">BW&lt;2</th><th class="num">Q</th><th>Note</th></tr></thead><tbody>
+  {{with .Res.Ref}}{{if .Effect}}<div class="drift"><b>{{t "Change vs %s" (refname .)}}</b> {{t "(per band):"}} {{.Effect}}</div>{{end}}{{end}}
+  {{with .Drift}}<div class="drift{{if .Warnings}} dw{{end}}"><b>{{t "Antenna history:"}}</b> {{.Line}}{{range .Warnings}}{{if ne .Level "info"}}<br><b>{{.Title}}</b>: {{.Text}}{{else}}<br><span class="vrange">{{.Text}}</span>{{end}}{{end}}</div>{{end}}
+  {{if .Res.Summary.Dips}}<h3>{{t "Resonances"}}</h3><table class="dips"><thead><tr><th>#</th><th class="num">MHz</th><th class="num">{{t "SWR"}}</th><th class="num">RL</th><th class="num">ML</th><th>Z</th><th class="num">BW&lt;2</th><th class="num">Q</th><th>{{t "Note"}}</th></tr></thead><tbody>
     {{range $i, $d := .Res.Summary.Dips}}<tr><td>{{inc $i}}</td><td class="num"><b>{{mhz $d.Freq}}</b></td><td class="num">{{swr $d.SWR}}</td><td class="num">{{f1 $d.RL}}</td><td class="num">{{f2 $d.ML}}</td><td>{{z $d.R $d.X}}</td><td class="num">{{bw $d.BW2}}</td><td class="num">{{q $d.Q}}</td><td>{{$d.Advice}}</td></tr>{{end}}
-    </tbody></table>{{else}}<p class="vrange">No resonance dip in this sweep.</p>{{end}}
+    </tbody></table>{{else}}<p class="vrange">{{t "No resonance dip in this sweep."}}</p>{{end}}
 </section>{{end}}
 
-{{with .Hold}}<section class="card"><h2>HOLD: stable positions <small>· {{.Label}}</small></h2>
+{{with .Hold}}<section class="card"><h2>{{t "HOLD: stable positions"}} <small>· {{.Label}}</small></h2>
   <table class="kv" style="width:auto;margin-bottom:2mm"><tbody>
-    <tr><td>Positions</td><td><b>{{.Positions}}</b></td></tr>
-    <tr><td>Resonance spread</td><td><b>{{.Spread}}</b> ({{.Range}})</td></tr>
-    <tr><td>Worst in-band SWR</td><td><b>{{.WorstBand}}</b></td></tr>
+    <tr><td>{{t "Positions"}}</td><td><b>{{.Positions}}</b></td></tr>
+    <tr><td>{{t "Resonance spread"}}</td><td><b>{{.Spread}}</b> ({{.Range}})</td></tr>
+    <tr><td>{{t "Worst in-band SWR"}}</td><td><b>{{.WorstBand}}</b></td></tr>
   </tbody></table>
-  <table><thead><tr><th>#</th><th>Captured</th><th class="num">Resonance</th><th class="num">Best SWR</th><th class="num">Worst in band</th></tr></thead><tbody>
+  <table><thead><tr><th>#</th><th>{{t "Captured"}}</th><th class="num">{{t "Resonance"}}</th><th class="num">{{t "Best SWR"}}</th><th class="num">{{t "Worst in band"}}</th></tr></thead><tbody>
   {{range .Rows}}<tr><td>{{.ID}}</td><td>{{hms .Time}}</td><td class="num">{{mhz .ResFreq}} MHz</td><td class="num">{{swr .MinSWR}}</td><td class="num">{{if .BandWorst}}{{swr .BandWorst}}{{else}}–{{end}}</td></tr>{{end}}
   </tbody></table>
 </section>{{end}}
 
-{{with .Trim}}<section class="card"><h2>Trim log <small>· {{.Name}} · target {{mhz3 .Target}} MHz</small></h2>
+{{with .Trim}}<section class="card"><h2>{{t "Trim log"}} <small>· {{.Name}} · {{t "target %s MHz" (mhz3 .Target)}}</small></h2>
   <div class="cols"><div>{{$.TrimSpark}}
-    {{with .Prediction}}<p style="margin:1mm 0 0">Next: {{if gt .CutMm 0.15}}{{if .Cautious}}<b>first cut {{f1 .FirstCutMm}} mm</b> (full estimate {{f1 .CutMm}} mm){{else}}<b>cut {{f1 .CutMm}} mm</b> → {{f1 .NewLengthMm}} mm{{end}}{{else if lt .CutMm -0.15}}<b>do not cut: lengthen {{f1 (neg .CutMm)}} mm</b>{{else}}<b>on target</b>{{end}}<br><span class="vrange">{{f2 .MHzPerMm}} MHz/mm ({{.Method}}{{if eq .Method "fit"}}, learnt from {{.Points}} logs{{end}}). {{.Advice}}</span></p>{{end}}</div>
-  <table><thead><tr><th>#</th><th>Time</th><th class="num">Length</th><th class="num">Cut</th><th class="num">Resonance</th><th class="num">Δ target</th><th class="num">SWR @ target</th></tr></thead><tbody>
+    {{with .Prediction}}<p style="margin:1mm 0 0">{{t "Next:"}} {{if gt .CutMm 0.15}}{{if .Cautious}}<b>{{t "first cut %s mm" (f1 .FirstCutMm)}}</b> {{t "(full estimate %s mm)" (f1 .CutMm)}}{{else}}<b>{{t "cut %s mm" (f1 .CutMm)}}</b> → {{f1 .NewLengthMm}} mm{{end}}{{else if lt .CutMm -0.15}}<b>{{t "do not cut: lengthen %s mm" (f1 (neg .CutMm))}}</b>{{else}}<b>{{t "on target"}}</b>{{end}}<br><span class="vrange">{{f2 .MHzPerMm}} MHz/mm ({{methodname .Method}}{{if eq .Method "fit"}}, {{t "learnt from %d logs" .Points}}{{end}}). {{.Advice}}</span></p>{{end}}</div>
+  <table><thead><tr><th>#</th><th>{{t "Time"}}</th><th class="num">{{t "Length"}}</th><th class="num">{{t "Cut"}}</th><th class="num">{{t "Resonance"}}</th><th class="num">{{t "Δ target"}}</th><th class="num">{{t "SWR @ target"}}</th></tr></thead><tbody>
   {{range $i, $e := .Entries}}<tr><td>{{inc $i}}</td><td>{{hms $e.Time}}</td><td class="num">{{f1 $e.LengthMm}} mm</td><td class="num">{{if $e.CutMm}}{{f1 $e.CutMm}} mm{{else}}–{{end}}</td><td class="num">{{mhz3 $e.FreqHz}} MHz</td><td class="num">{{dmhz $e.FreqHz $.Trim.Target}} MHz</td><td class="num">{{swr $e.SWRAtTarget}}</td></tr>{{end}}
   </tbody></table></div>
 </section>{{end}}
 
-{{with .Compare}}<section class="card"><h2>S21 compare <small>· relative to {{.AName}} · {{.Band.Name}} {{mhz .Band.Lo}}–{{mhz .Band.Hi}} MHz</small></h2>
-  <p class="vrange" style="margin:0 0 2mm">Fixed reference antenna on port 1, antenna under test on port 2. Relative numbers only (no THRU calibration needed); same placement and cables for every antenna.</p>
-  <table><thead><tr><th>#</th><th>Antenna</th><th class="num">Δ in band (avg)</th><th class="num">Worst</th><th class="num">Best</th><th>Measured</th></tr></thead><tbody>
+{{with .Compare}}<section class="card"><h2>{{t "S21 compare"}} <small>· {{t "relative to %s" .AName}} · {{.Band.Name}} {{mhz .Band.Lo}}–{{mhz .Band.Hi}} MHz</small></h2>
+  <p class="vrange" style="margin:0 0 2mm">{{t "Fixed reference antenna on port 1, antenna under test on port 2. Relative numbers only (no THRU calibration needed); same placement and cables for every antenna."}}</p>
+  <table><thead><tr><th>#</th><th>{{t "Antenna"}}</th><th class="num">{{t "Δ in band (avg)"}}</th><th class="num">{{t "Worst"}}</th><th class="num">{{t "Best"}}</th><th>{{t "Measured"}}</th></tr></thead><tbody>
   {{range $i, $e := .Leaderboard}}<tr><td>{{inc $i}}</td><td><b>{{$e.Name}}</b></td><td class="num {{if gt $e.MeanDB 0.05}}pos{{else if lt $e.MeanDB -0.05}}neg{{end}}">{{sgn1 $e.MeanDB}} dB</td><td class="num">{{sgn1 $e.WorstDB}} dB</td><td class="num">{{sgn1 $e.BestDB}} dB</td><td>{{hms $e.Time}}</td></tr>{{end}}
   </tbody></table>
 </section>{{end}}
 
-{{with .Batch}}<section class="card"><h2>Batch: {{.Name}} <small>· {{.Label}} · {{.Summary.N}} antennas{{if .Summary.Adjusted}} ({{.Summary.Captures}} captures, {{.Summary.Adjusted}} adjusted){{end}} · target {{mhz .Target}} MHz</small></h2>
+{{with .Batch}}<section class="card"><h2>{{t "Batch: %s" .Name}} <small>· {{.Label}} · {{t "%d antennas" .Summary.N}}{{if .Summary.Adjusted}} ({{t "%d captures, %d adjusted" .Summary.Captures .Summary.Adjusted}}){{end}} · {{t "target %s MHz" (mhz .Target)}}</small></h2>
   <p class="vrange criteria" style="margin:0 0 1mm">{{.Summary.Criteria}}</p>
-  <div class="notes" style="margin-top:0"><b>Lot</b>{{range $i, $c := .Summary.Conclusion}}{{if eq $i 0}}<b class="headline">{{$c}}</b>{{else}}{{$c}}{{end}}
+  <div class="notes" style="margin-top:0"><b>{{t "Lot"}}</b>{{range $i, $c := .Summary.Conclusion}}{{if eq $i 0}}<b class="headline">{{$c}}</b>{{else}}{{$c}}{{end}}
 {{end}}{{.Summary.TuningLine}}.</div>
   <div style="margin-top:2mm">{{$.BatchPlot}}</div>
   {{template "bstats" .}}
-  <p class="vrange" style="margin:1mm 0 0">The batch sheet (BATCH → Batch sheet) has every antenna, their curves overlaid and the lot average. Outliers: |x − median| &gt; 3.5 × 1.4826 × MAD.</p>
+  <p class="vrange" style="margin:1mm 0 0">{{t "The batch sheet (BATCH → Batch sheet) has every antenna, their curves overlaid and the lot average. Outliers: |x − median| > 3.5 × 1.4826 × MAD."}}</p>
 </section>{{end}}
 
-<p class="vrange" style="margin-top:4mm">Grades: PASS = worst in-band SWR &lt; 1.5, OK &lt; 2, FAIL otherwise (band edges interpolated). Q is estimated from the SWR &lt; 2 bandwidth assuming a match at resonance. Mismatch loss = −10·log10(1−|Γ|²).</p>
+<p class="vrange" style="margin-top:4mm">{{t "Grades: PASS = worst in-band SWR < 1.5, OK < 2, FAIL otherwise (band edges interpolated). Q is estimated from the SWR < 2 bandwidth assuming a match at resonance. Mismatch loss = −10·log10(1−|Γ|²)."}}</p>
 {{if or (and .Photo .PhotoCaption) (and .QR .LinkNote)}}<div class="fineprint">{{if and .Photo .PhotoCaption}}<div class="smallprint photocaption">{{.PhotoCaption | smallprint}}</div>{{end}}{{if and .QR .LinkNote}}<div class="smallprint linknote">{{.LinkNote | smallprint}}</div>{{end}}</div>{{end}}
-<div class="foot"><span>EasyVNA Web · by PiX (and the Claude, OpenAI and Deepseek AI band)</span><span>report {{.ReportID}} · generated {{time .Generated}}</span></div>
+<div class="foot"><span>EasyVNA Web · {{t "by PiX (and the Claude, OpenAI and Deepseek AI band)"}}</span><span>{{t "report %s · generated %s" .ReportID (time .Generated)}}</span></div>
 </div></body></html>`
 
 // paperCSS, paperScript and paperToolbar are shared by the report and the
@@ -230,4 +230,4 @@ const paperScript = `<style id="pagesize">@page { size: A4 portrait; }</style>
 })();
 </script>`
 
-const paperToolbar = `<div class="toolbar noprint"><button onclick="print()">Print / save as PDF</button><span class="paperpick" role="group" aria-label="Paper size"><button value="a4" onclick="setPaper('a4',true)">A4</button><button value="letter" onclick="setPaper('letter',true)">Letter</button></span><span class="sp"></span><a href="?download=1">Download HTML</a></div>`
+const paperToolbar = `<div class="toolbar noprint"><button onclick="print()">{{t "Print / save as PDF"}}</button><span class="paperpick" role="group" aria-label="{{t "Paper size"}}"><button value="a4" onclick="setPaper('a4',true)">A4</button><button value="letter" onclick="setPaper('letter',true)">Letter</button></span><span class="sp"></span><a href="?download=1">{{t "Download HTML"}}</a></div>`

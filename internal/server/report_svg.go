@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -244,7 +245,7 @@ func smithSVG(res *Result, sizeMm float64, ref ...*Result) template.HTML {
 		}
 		if bp.Len() > 0 {
 			fmt.Fprintf(&sb, `<polyline points="%s" fill="none" stroke="%s" stroke-width="6" stroke-linecap="round"/>`, bp.String(), svgTrace)
-			fmt.Fprintf(&sb, `<text x="%.1f" y="%.1f" font-size="%.0f" fill="%s" text-anchor="end">thick = %s band</text>`, S-6, 18.0, svgFont-1, svgMuted, esc(b.Name))
+			fmt.Fprintf(&sb, `<text x="%.1f" y="%.1f" font-size="%.0f" fill="%s" text-anchor="end">%s</text>`, S-6, 18.0, svgFont-1, svgMuted, esc(i18n.T("thick = %s band", b.Name)))
 		}
 	}
 	sb.WriteString(`</svg>`)
@@ -259,8 +260,8 @@ func smithFrame(sb *strings.Builder, sizeMm float64, class, id string) (S, c, cy
 	S = sizeMm * 4
 	c, R = S/2, S/2-30
 	cy = c + 8
-	fmt.Fprintf(sb, `<svg class="plot %s" viewBox="0 0 %.0f %.0f" width="%.0fmm" height="%.0fmm" role="img" aria-label="Smith chart" font-family="Helvetica, Arial, sans-serif">`, class, S, S, sizeMm, sizeMm)
-	fmt.Fprintf(sb, `<text x="6" y="18" font-size="%.0f" font-weight="700" fill="%s">Smith chart</text>`, svgFont+1, svgInk)
+	fmt.Fprintf(sb, `<svg class="plot %s" viewBox="0 0 %.0f %.0f" width="%.0fmm" height="%.0fmm" role="img" aria-label="%s" font-family="Helvetica, Arial, sans-serif">`, class, S, S, sizeMm, sizeMm, esc(i18n.T("Smith chart")))
+	fmt.Fprintf(sb, `<text x="6" y="18" font-size="%.0f" font-weight="700" fill="%s">%s</text>`, svgFont+1, svgInk, esc(i18n.T("Smith chart")))
 	fmt.Fprintf(sb, `<defs><clipPath id="%s"><circle cx="%.1f" cy="%.1f" r="%.1f"/></clipPath></defs><g clip-path="url(#%s)">`, id, c, cy, R, id)
 	for _, r := range []float64{0.2, 0.5, 1, 2, 5} {
 		fmt.Fprintf(sb, `<circle cx="%.1f" cy="%.1f" r="%.1f" fill="none" stroke="%s" stroke-width="1"/>`, c+R*r/(1+r), cy, R/(1+r), svgGrid)
@@ -279,7 +280,7 @@ func smithFrame(sb *strings.Builder, sizeMm float64, class, id string) (S, c, cy
 	}
 	fmt.Fprintf(sb, `<text x="%.1f" y="%.1f" font-size="%.0f" fill="%s" text-anchor="middle">+j50</text><text x="%.1f" y="%.1f" font-size="%.0f" fill="%s" text-anchor="middle">−j50</text>`,
 		c, cy-R-6, svgFont-1, svgMuted, c, cy+R+16, svgFont-1, svgMuted)
-	fmt.Fprintf(sb, `<text x="%.1f" y="%.1f" font-size="%.0f" fill="%s">SWR 2</text>`, c+R/3*0.72+3, cy-R/3*0.72-2, svgFont-1, svgMuted)
+	fmt.Fprintf(sb, `<text x="%.1f" y="%.1f" font-size="%.0f" fill="%s">%s</text>`, c+R/3*0.72+3, cy-R/3*0.72-2, svgFont-1, svgMuted, esc(i18n.T("SWR 2")))
 	return S, c, cy, R
 }
 
@@ -305,7 +306,7 @@ func sparkSVG(entries []TrimEntry, target float64) template.HTML {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, `<svg class="spark" viewBox="0 0 %.0f %.0f" width="65mm" height="22.5mm" font-family="Helvetica, Arial, sans-serif">`, W, H)
 	fmt.Fprintf(&sb, `<line x1="0" x2="%.0f" y1="%.1f" y2="%.1f" stroke="%s" stroke-width="1.4" stroke-dasharray="8 5"/>`, W, fy(target), fy(target), svgMuted)
-	fmt.Fprintf(&sb, `<text x="2" y="%.1f" font-size="%.0f" fill="%s">target %.2f MHz</text>`, fy(target)-5, svgFont-1, svgMuted, target/1e6)
+	fmt.Fprintf(&sb, `<text x="2" y="%.1f" font-size="%.0f" fill="%s">%s</text>`, fy(target)-5, svgFont-1, svgMuted, esc(i18n.T("target %.2f MHz", target/1e6)))
 	var pts strings.Builder
 	for i, e := range entries {
 		fmt.Fprintf(&pts, "%.1f,%.1f ", fx(i), fy(e.FreqHz))

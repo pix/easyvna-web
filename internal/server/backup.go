@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/pix/easyvna-web/internal/i18n"
 	"net/http"
 	"path"
 	"strings"
@@ -109,26 +110,26 @@ func (st *Store) Export(app string, now time.Time) ([]byte, error) {
 func ParseBackup(data []byte) (*Backup, error) {
 	var bk Backup
 	if err := json.Unmarshal(data, &bk); err != nil {
-		return nil, fmt.Errorf("not an EasyVNA Web backup: %w", err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("not an EasyVNA Web backup"), err)
 	}
 	if bk.Format != BackupFormat {
-		return nil, errors.New("not an EasyVNA Web backup (format field missing)")
+		return nil, errors.New(i18n.T("not an EasyVNA Web backup (format field missing)"))
 	}
 	if bk.Version != 1 {
-		return nil, fmt.Errorf("backup version %d is not supported by this version", bk.Version)
+		return nil, errors.New(i18n.T("backup version %d is not supported by this version", bk.Version))
 	}
 	for _, f := range bk.Files {
 		if !backupNameOK(f.Name) {
-			return nil, fmt.Errorf("backup contains an unexpected file %q", f.Name)
+			return nil, errors.New(i18n.T("backup contains an unexpected file %q", f.Name))
 		}
 		switch f.Encoding {
 		case "":
 		case "base64":
 			if _, err := base64.StdEncoding.DecodeString(f.Data); err != nil {
-				return nil, fmt.Errorf("backup file %q: %w", f.Name, err)
+				return nil, fmt.Errorf("%s: %w", i18n.T("backup file %q", f.Name), err)
 			}
 		default:
-			return nil, fmt.Errorf("backup file %q: unknown encoding %q", f.Name, f.Encoding)
+			return nil, errors.New(i18n.T("backup file %q: unknown encoding %q", f.Name, f.Encoding))
 		}
 	}
 	return &bk, nil
@@ -187,5 +188,5 @@ func (s *Server) hBackupPost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"files": n, "message": fmt.Sprintf("imported %d files", n)})
+	writeJSON(w, 200, map[string]any{"files": n, "message": i18n.T("imported %d files", n)})
 }

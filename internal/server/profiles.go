@@ -3,6 +3,7 @@ package server
 import (
 	"strconv"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -63,7 +64,7 @@ func DefaultProfiles() []Profile {
 			Bands: []rf.Band{rf.Band915}, CalSlot: 6},
 		// Find (id "survey", as the firmware shell name): which antenna is it. It replaces Wide
 		// (300–1000 MHz), which it covers; "wide" selects it (old links, settings).
-		{ID: "survey", Label: "Find", Sub: "50–1500 MHz · which antenna?", Start: 50e6, Stop: 1500e6, Points: 401,
+		{ID: "survey", Label: "Find", Sub: "50–1500 MHz · " + i18n.T("which antenna?"), Start: 50e6, Stop: 1500e6, Points: 401,
 			Bands: []rf.Band{rf.Band433, rf.Band869, rf.Band915}, Identify: true, CalSlot: 1},
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // ---------- acceptance criteria ----------
@@ -87,7 +89,7 @@ func (a Acceptance) Mode() string {
 // Normalize checks the setting and returns it in canonical form.
 func (a Acceptance) Normalize() (Acceptance, error) {
 	if a.SWRLimit != 0 && (math.IsNaN(a.SWRLimit) || a.SWRLimit < 1.1 || a.SWRLimit > 10) {
-		return a, errors.New("the band SWR limit must be between 1.1 and 10")
+		return a, errors.New(i18n.T("the band SWR limit must be between 1.1 and 10"))
 	}
 	a.SWRLimit = math.Round(a.SWRLimit*100) / 100
 	if a.SWRLimit == DefaultSWRLimit {
@@ -104,10 +106,10 @@ func (a Acceptance) Normalize() (Acceptance, error) {
 			a.TolMHz = 0
 		case a.TolPct == 0 && a.TolMHz > 0 && a.TolMHz <= 500:
 		default:
-			return a, errors.New("custom tolerance: give ± 0.001–20 % or ± 0.001–500 MHz")
+			return a, errors.New(i18n.T("custom tolerance: give ± 0.001–20 % or ± 0.001–500 MHz"))
 		}
 	default:
-		return a, fmt.Errorf("unknown resonance tolerance %q (auto, tight, normal, loose or custom)", a.Tol)
+		return a, errors.New(i18n.T("unknown resonance tolerance %q (auto, tight, normal, loose or custom)", a.Tol))
 	}
 	return a, nil
 }
@@ -279,9 +281,9 @@ func (a Acceptance) Resolve(target float64, m *Margin) Window {
 		if m != nil && m.OK && m.Window > 0 {
 			w.Hz, w.AutoOK, w.AtLeast = m.Window, true, m.Open
 		} else if m != nil && m.OK {
-			w.Note = fmt.Sprintf("the band is not covered at SWR < %s: no detuning is acceptable", fmtLimit(w.Limit))
+			w.Note = i18n.T("the band is not covered at SWR < %s: no detuning is acceptable", fmtLimit(w.Limit))
 		} else {
-			w.Note = "no measured curve with an SWR < " + fmtLimit(w.Limit) + " region yet"
+			w.Note = i18n.T("no measured curve with an SWR < %s region yet", fmtLimit(w.Limit))
 		}
 	case TolCustom:
 		if a.TolPct > 0 {
@@ -304,13 +306,13 @@ func (a Acceptance) Resolve(target float64, m *Margin) Window {
 	res := ""
 	switch {
 	case w.Mode == TolAuto && w.AutoOK:
-		res = fmt.Sprintf("resonance Auto %s (%.2f %%: the band stays below SWR %s)", w.Short, w.Pct, fmtLimit(w.Limit))
+		res = i18n.T("resonance Auto %s (%.2f %%: the band stays below SWR %s)", w.Short, w.Pct, fmtLimit(w.Limit))
 	case w.Mode == TolAuto:
-		res = "resonance Auto (" + w.Note + ")"
+		res = i18n.T("resonance Auto (%s)", w.Note)
 	default:
-		res = fmt.Sprintf("resonance ± %s %% (%s)", trimPct(w.Pct), w.Short)
+		res = i18n.T("resonance ± %s %% (%s)", trimPct(w.Pct), w.Short)
 	}
-	w.Text = fmt.Sprintf("band SWR < %s, %s", fmtLimit(w.Limit), res)
+	w.Text = i18n.T("band SWR < %s, %s", fmtLimit(w.Limit), res)
 	return w
 }
 

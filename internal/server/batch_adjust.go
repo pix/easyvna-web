@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -157,7 +158,7 @@ func cleanAdjust(change string, trimMm float64) (string, float64, error) {
 		change = string([]rune(change)[:maxChange])
 	}
 	if math.IsNaN(trimMm) || math.IsInf(trimMm, 0) || math.Abs(trimMm) > 1000 {
-		return "", 0, errors.New("the trim must be a length in mm (+ shortened, − lengthened)")
+		return "", 0, errors.New(i18n.T("the trim must be a length in mm (+ shortened, − lengthened)"))
 	}
 	return change, math.Round(trimMm*1000) / 1000, nil
 }
@@ -176,13 +177,13 @@ func (b *Batch) checkChains() error {
 			continue
 		}
 		if a.AdjustedFrom == a.ID {
-			return fmt.Errorf("%s cannot be an adjusted version of itself", a.Label)
+			return errors.New(i18n.T("%s cannot be an adjusted version of itself", a.Label))
 		}
 		if _, ok := idx[a.AdjustedFrom]; !ok {
-			return fmt.Errorf("%s is an adjusted version of capture %d, which is not in this batch", a.Label, a.AdjustedFrom)
+			return errors.New(i18n.T("%s is an adjusted version of capture %d, which is not in this batch", a.Label, a.AdjustedFrom))
 		}
 		if o, dup := next[a.AdjustedFrom]; dup {
-			return fmt.Errorf("%s and %s are both adjusted versions of %s: an antenna has one version after another", o, a.Label, b.Antennas[idx[a.AdjustedFrom]].Label)
+			return errors.New(i18n.T("%s and %s are both adjusted versions of %s: an antenna has one version after another", o, a.Label, b.Antennas[idx[a.AdjustedFrom]].Label))
 		}
 		next[a.AdjustedFrom] = a.Label
 	}
@@ -190,7 +191,7 @@ func (b *Batch) checkChains() error {
 		seen := map[int]bool{a.ID: true}
 		for p := a.AdjustedFrom; p != 0; p = b.Antennas[idx[p]].AdjustedFrom {
 			if seen[p] {
-				return fmt.Errorf("the versions of %s loop back on themselves", a.Label)
+				return errors.New(i18n.T("the versions of %s loop back on themselves", a.Label))
 			}
 			seen[p] = true
 		}
@@ -205,15 +206,15 @@ func (b *Batch) checkChains() error {
 func (b *Batch) linkVersion(id, to int, change string, trimMm float64) (string, error) {
 	i, j := b.index(id), b.index(to)
 	if i < 0 {
-		return "", fmt.Errorf("no antenna %d in this batch", id)
+		return "", errNoAntenna(id)
 	}
 	if j < 0 {
-		return "", fmt.Errorf("no antenna %d in this batch", to)
+		return "", errNoAntenna(to)
 	}
 	g := b.groupOf(to)
 	for _, k := range g {
 		if b.Antennas[k].ID == id {
-			return "", fmt.Errorf("%s is already a version of that antenna", b.Antennas[i].Label)
+			return "", errors.New(i18n.T("%s is already a version of that antenna", b.Antennas[i].Label))
 		}
 	}
 	change, trimMm, err := cleanAdjust(change, trimMm)
@@ -230,7 +231,7 @@ func (b *Batch) linkVersion(id, to int, change string, trimMm float64) (string, 
 	if err := b.checkChains(); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s is now an adjusted version of %s", old, root.Label), nil
+	return i18n.T("%s is now an adjusted version of %s", old, root.Label), nil
 }
 
 // unlinkVersion takes capture id out of its antenna's versions: it becomes
@@ -238,12 +239,12 @@ func (b *Batch) linkVersion(id, to int, change string, trimMm float64) (string, 
 func (b *Batch) unlinkVersion(id int) (string, error) {
 	i := b.index(id)
 	if i < 0 {
-		return "", fmt.Errorf("no antenna %d in this batch", id)
+		return "", errNoAntenna(id)
 	}
 	a := &b.Antennas[i]
 	n := b.nextOf(id)
 	if a.AdjustedFrom == 0 && n < 0 {
-		return "", fmt.Errorf("%s is not linked to another capture", a.Label)
+		return "", errors.New(i18n.T("%s is not linked to another capture", a.Label))
 	}
 	if n >= 0 {
 		nx := &b.Antennas[n]
@@ -257,7 +258,7 @@ func (b *Batch) unlinkVersion(id int) (string, error) {
 	if strings.Contains(a.Label, " adj ") && defaultLabelRe.MatchString(a.Label) {
 		b.Antennas[i].Label = b.labelFrom(b.physical()) // a default version label: its own number now
 	}
-	return fmt.Sprintf("%s is now an antenna of its own (%s)", old, b.Antennas[i].Label), nil
+	return i18n.T("%s is now an antenna of its own (%s)", old, b.Antennas[i].Label), nil
 }
 
 // removeCapture deletes capture id; its later version follows the one
@@ -265,7 +266,7 @@ func (b *Batch) unlinkVersion(id int) (string, error) {
 func (b *Batch) removeCapture(id int) (string, error) {
 	i := b.index(id)
 	if i < 0 {
-		return "", fmt.Errorf("no antenna %d in this batch", id)
+		return "", errNoAntenna(id)
 	}
 	a := b.Antennas[i]
 	if n := b.nextOf(id); n >= 0 {
@@ -281,7 +282,7 @@ func (b *Batch) removeCapture(id int) (string, error) {
 		}
 	}
 	b.Antennas = append(b.Antennas[:i:i], b.Antennas[i+1:]...)
-	return a.Label + " deleted", nil
+	return i18n.T("%s deleted", a.Label), nil
 }
 
 // ---------- learning MHz/mm from the adjustments ----------
@@ -356,15 +357,15 @@ func learnSlope(b *Batch, groups []lotGroup, ms []AntennaMetrics, base trimSlope
 	}
 	fit := rf.LearnSlope(logs, prior)
 	ls := &LearntSlope{MHzPerMm: fit.MHzPerMm, Adjustments: steps, Log: base.From, Confidence: fit.Confidence}
-	from := fmt.Sprintf("%d adjustment%s", steps, plural(steps))
+	from := adjustmentsText(steps)
 	if base.From != "" && len(base.Log) > 0 {
-		from += fmt.Sprintf(" and the trim log %q", base.From)
+		from = i18n.T("%s and the trim log %q", from, base.From)
 	}
 	if fit.MHzPerMm <= 0 {
-		ls.Text = "no MHz/mm learnt from " + from + ": the resonance did not rise when the antennas were shortened (check the trims)"
+		ls.Text = i18n.T("no MHz/mm learnt from %s: the resonance did not rise when the antennas were shortened (check the trims)", from)
 		return base, ls
 	}
-	ls.Text = fmt.Sprintf("learnt %.2f MHz/mm from %s", fit.MHzPerMm, from)
+	ls.Text = i18n.T("learnt %.2f MHz/mm from %s", fit.MHzPerMm, from)
 	out := base
 	out.MHzPerMm, out.Adj = fit.MHzPerMm, steps
 	return out, ls
@@ -421,9 +422,17 @@ func mmText(mm float64) string { return strconv.FormatFloat(math.Round(mm*100)/1
 // trimText says a trim in words: "1 mm shorter", "0.5 mm longer".
 func trimText(mm float64) string {
 	if mm < 0 {
-		return mmText(-mm) + " mm longer"
+		return i18n.T("%s mm longer", mmText(-mm))
 	}
-	return mmText(mm) + " mm shorter"
+	return i18n.T("%s mm shorter", mmText(mm))
+}
+
+// adjustmentsText counts adjustments: "1 adjustment", "3 adjustments".
+func adjustmentsText(n int) string {
+	if n == 1 {
+		return i18n.T("%d adjustment", n)
+	}
+	return i18n.T("%d adjustments", n)
 }
 
 // changeText is what was done: the change as entered, with the trim when
@@ -431,7 +440,7 @@ func trimText(mm float64) string {
 func changeText(change string, trimMm float64) string {
 	switch {
 	case change == "" && trimMm == 0:
-		return "adjusted"
+		return i18n.T("adjusted")
 	case change == "":
 		return trimText(trimMm)
 	case trimMm != 0 && !strings.Contains(strings.ToLower(change), "mm"):
@@ -461,19 +470,19 @@ func adjustStep(b *Batch, ms []AntennaMetrics, root, j, k int, no, fromNo string
 	st := AdjustStep{ID: a.ID, From: p.ID, No: no, FromNo: fromNo, Antenna: b.Antennas[root].Label, Label: a.Label, Change: changeText(a.Change, a.TrimMm),
 		TrimMm: a.TrimMm, Found: m.Found && pm.Found, SWRFrom: pm.SWRTarget, SWRTo: m.SWRTarget, MarginFrom: marginOf(pm), MarginTo: marginOf(m),
 		StatusFrom: pm.Tuning.Status, StatusTo: m.Tuning.Status}
-	res := "resonance not found"
-	short := st.Change + " → no resonance"
+	res := i18n.T("resonance not found")
+	short := i18n.T("%s → no resonance", st.Change)
 	if st.Found {
 		st.ResFrom, st.ResTo, st.DRes = pm.ResFreq, m.ResFreq, m.ResFreq-pm.ResFreq
 		if a.TrimMm != 0 {
 			st.MHzPerMm = st.DRes / 1e6 / a.TrimMm
 		}
-		res = fmt.Sprintf("resonance %s MHz (%s → %s)", signed2(st.DRes/1e6), mhzF(pm.ResFreq), mhzF(m.ResFreq))
-		short = fmt.Sprintf("%s → %s MHz", st.Change, signed2(st.DRes/1e6))
+		res = i18n.T("resonance %s MHz (%s → %s)", signed2(st.DRes/1e6), mhzF(pm.ResFreq), mhzF(m.ResFreq))
+		short = i18n.T("%s → %s MHz", st.Change, signed2(st.DRes/1e6))
 	}
-	st.Text = fmt.Sprintf("%s: %s → %s, SWR@target %s → %s, margin %s → %s", st.Antenna, st.Change, res, swrF(st.SWRFrom), swrF(st.SWRTo),
+	st.Text = i18n.T("%s: %s → %s, SWR@target %s → %s, margin %s → %s", st.Antenna, st.Change, res, swrF(st.SWRFrom), swrF(st.SWRTo),
 		pctText(st.MarginFrom), pctText(st.MarginTo))
-	st.Short = fmt.Sprintf("%s, SWR %s → %s", short, swrF(st.SWRFrom), swrF(st.SWRTo))
+	st.Short = i18n.T("%s, SWR %s → %s", short, swrF(st.SWRFrom), swrF(st.SWRTo))
 	return st
 }
 
@@ -482,22 +491,25 @@ func adjustStep(b *Batch, ms []AntennaMetrics, root, j, k int, no, fromNo string
 // band at SWR < 2.0, 1 → 2 on the TUNE aim, worst SWR 1.24 → 1.10, mean
 // offset −3.10 → −0.20 MHz."
 func compareLine(before, after LotBrief, adjusted []string, acc rf.Acceptance, auto bool) string {
-	aim := "on the TUNE aim"
+	aim := i18n.T("%d → %d on the TUNE aim", before.Tuned, after.Tuned)
 	if !auto {
-		aim = "within the tolerance"
+		aim = i18n.T("%d → %d within the tolerance", before.Tuned, after.Tuned)
 	}
-	parts := []string{fmt.Sprintf("%d → %d of %d cover the band at SWR < %.1f", before.Covered, after.Covered, after.N, acc.Limit()),
-		fmt.Sprintf("%d → %d %s", before.Tuned, after.Tuned, aim)}
+	parts := []string{i18n.T("%d → %d of %d cover the band at SWR < %.1f", before.Covered, after.Covered, after.N, acc.Limit()), aim}
 	if before.WorstSWR > 0 && after.WorstSWR > 0 {
-		parts = append(parts, fmt.Sprintf("worst SWR %s → %s", swrF(before.WorstSWR), swrF(after.WorstSWR)))
+		parts = append(parts, i18n.T("worst SWR %s → %s", swrF(before.WorstSWR), swrF(after.WorstSWR)))
 	}
 	if before.NRes > 0 && after.NRes > 0 {
-		parts = append(parts, fmt.Sprintf("mean offset %s → %s MHz", signed2(before.BiasHz/1e6), signed2(after.BiasHz/1e6)))
+		parts = append(parts, i18n.T("mean offset %s → %s MHz", signed2(before.BiasHz/1e6), signed2(after.BiasHz/1e6)))
 	}
-	line := fmt.Sprintf("As received → after adjustment (%s: %d of %d antenna%s): %s", strings.Join(adjusted, ", "), len(adjusted), after.N, plural(after.N),
+	line := i18n.T("As received → after adjustment (%s: %d of %d antennas): %s", strings.Join(adjusted, ", "), len(adjusted), after.N,
 		strings.Join(parts, ", "))
+	if after.N == 1 {
+		line = i18n.T("As received → after adjustment (%s: %d of %d antenna): %s", strings.Join(adjusted, ", "), len(adjusted), after.N,
+			strings.Join(parts, ", "))
+	}
 	if before.Grade != after.Grade && before.Grade != "" && after.Grade != "" {
-		line += fmt.Sprintf("; lot grade %s → %s", strings.ToLower(gradeLabel[before.Grade][0]), strings.ToLower(gradeLabel[after.Grade][0]))
+		line += i18n.T("; lot grade %s → %s", strings.ToLower(gradeText(before.Grade)), strings.ToLower(gradeText(after.Grade)))
 	}
 	return line + "."
 }

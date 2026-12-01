@@ -3,11 +3,11 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -50,15 +50,15 @@ func briefOf(m *MultiInfo) *RepeatBrief {
 
 // repeatText is the one-line description of a Measure ×N result.
 func repeatText(r rf.Repeat) string {
-	mode := ""
+	avg := i18n.T("average of %d", r.N)
 	if r.Mode == rf.RepeatReseat {
-		mode = ", re-seated"
+		avg = i18n.T("average of %d, re-seated", r.N)
 	}
-	parts := []string{fmt.Sprintf("average of %d%s", r.N, mode)}
+	parts := []string{avg}
 	if r.ResN >= 2 {
-		parts = append(parts, fmt.Sprintf("resonance σ %.2f MHz", r.ResSD/1e6))
+		parts = append(parts, i18n.T("resonance σ %.2f MHz", r.ResSD/1e6))
 	}
-	parts = append(parts, fmt.Sprintf("SWR σ %.3f", r.SWRSD), fmt.Sprintf("max |ΔΓ| %.4f", r.MaxDGamma))
+	parts = append(parts, i18n.T("SWR σ %.3f", r.SWRSD), i18n.T("max |ΔΓ| %.4f", r.MaxDGamma))
 	return strings.Join(parts, " · ")
 }
 
@@ -144,7 +144,7 @@ func (s *Server) hMeasure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.N < 2 || req.N > maxMeasureN {
-		writeErr(w, 400, fmt.Errorf("measure 2 to %d times", maxMeasureN))
+		writeErr(w, 400, errors.New(i18n.T("measure 2 to %d times", maxMeasureN)))
 		return
 	}
 	switch req.For {
@@ -152,28 +152,28 @@ func (s *Server) hMeasure(w http.ResponseWriter, r *http.Request) {
 		req.For = "measure"
 	case "batch", "setup":
 	default:
-		writeErr(w, 400, errors.New("for: measure, batch or setup"))
+		writeErr(w, 400, errors.New(i18n.T("for: measure, batch or setup")))
 		return
 	}
 	s.mu.Lock()
 	var err error
 	switch {
 	case s.measuringLocked():
-		err = errors.New("a measurement is already running: wait or cancel it")
+		err = errors.New(i18n.T("a measurement is already running: wait or cancel it"))
 	case s.tune != nil:
-		err = errors.New("close TUNE first (it sweeps a narrow window)")
+		err = errors.New(i18n.T("close TUNE first (it sweeps a narrow window)"))
 	case s.compareOn:
-		err = errors.New("close COMPARE first")
+		err = errors.New(i18n.T("close COMPARE first"))
 	case req.For == "batch" && s.batch.cur == nil:
-		err = errors.New("no active batch")
+		err = errors.New(i18n.T("no active batch"))
 	case req.For == "batch" && req.Replace > 0 && s.batch.cur.index(req.Replace) < 0:
-		err = fmt.Errorf("no antenna %d in this batch", req.Replace)
+		err = errNoAntenna(req.Replace)
 	case req.For == "batch" && req.Adjust > 0 && s.batch.cur.index(req.Adjust) < 0:
-		err = fmt.Errorf("no antenna %d in this batch", req.Adjust)
+		err = errNoAntenna(req.Adjust)
 	case req.For == "setup" && req.Step != "A" && req.Step != "B" && req.Step != "C":
-		err = errors.New("setup check step: A, B or C")
+		err = errors.New(i18n.T("setup check step: A, B or C"))
 	case req.For == "setup" && req.Step != "A" && (s.setup == nil || s.setup.a == nil):
-		err = errors.New("capture step A (hands off) first")
+		err = errors.New(i18n.T("capture step A (hands off) first"))
 	}
 	if err != nil {
 		s.mu.Unlock()
@@ -199,7 +199,7 @@ func (s *Server) hMeasureCancel(w http.ResponseWriter, r *http.Request) {
 	j := s.meas
 	if j == nil || j.Status != "running" {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("no measurement is running"))
+		writeErr(w, 409, errors.New(i18n.T("no measurement is running")))
 		return
 	}
 	j.cancel()
@@ -213,7 +213,7 @@ func (s *Server) hMeasureContinue(w http.ResponseWriter, r *http.Request) {
 	j := s.meas
 	s.mu.Unlock()
 	if j == nil || j.Status != "running" {
-		writeErr(w, 409, errors.New("no measurement is running"))
+		writeErr(w, 409, errors.New(i18n.T("no measurement is running")))
 		return
 	}
 	select {
@@ -248,7 +248,7 @@ func (s *Server) runMeasure(ctx context.Context, j *measureJob) {
 	var last *Result
 	for len(sweeps) < j.N {
 		if ctx.Err() != nil {
-			fail("cancelled", fmt.Sprintf("cancelled after %d of %d sweeps", len(sweeps), j.N))
+			fail("cancelled", i18n.T("cancelled after %d of %d sweeps", len(sweeps), j.N))
 			return
 		}
 		var res *Result
@@ -257,7 +257,7 @@ func (s *Server) runMeasure(ctx context.Context, j *measureJob) {
 			det := rf.NewReseat(hc)
 			s.setJob(j, func() {
 				j.Phase, j.Run, j.Need = rf.ReseatWaiting, 0, hc.N
-				j.Message = fmt.Sprintf("Unscrew and reconnect (or move) the antenna, then hold still: sweep %d of %d is taken when the reading is steady again.", len(sweeps)+1, j.N)
+				j.Message = i18n.T("Unscrew and reconnect (or move) the antenna, then hold still: sweep %d of %d is taken when the reading is steady again.", len(sweeps)+1, j.N)
 			})
 			for res == nil {
 				select {
@@ -291,11 +291,11 @@ func (s *Server) runMeasure(ctx context.Context, j *measureJob) {
 			res = r
 		}
 		if !isAntennaSweep(res) {
-			fail("error", "no antenna on the cable (|Γ| ≈ 1) or the calibration does not fit: connect the antenna and measure again")
+			fail("error", i18n.T("no antenna on the cable (|Γ| ≈ 1) or the calibration does not fit: connect the antenna and measure again"))
 			return
 		}
 		if last != nil && (len(res.Freq) != len(last.Freq) || res.Freq[0] != last.Freq[0] || res.Config.Profile != last.Config.Profile) {
-			fail("error", "the sweep changed during the measurement (another profile was chosen): measure again")
+			fail("error", i18n.T("the sweep changed during the measurement (another profile was chosen): measure again"))
 			return
 		}
 		sweeps = append(sweeps, res.complexS11())
@@ -321,7 +321,7 @@ func (s *Server) holdConfig() rf.HoldConfig {
 // measureSweep is one fresh sweep of a job (no rolling average).
 func (s *Server) measureSweep(ctx context.Context) (*Result, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, errors.New("cancelled")
+		return nil, errors.New(i18n.T("cancelled"))
 	}
 	// Cancel acts between sweeps: a scan interrupted half-way would leave
 	// the device's reply in the serial stream.
@@ -362,7 +362,7 @@ func (s *Server) finishMeasure(j *measureJob, last *Result, sweeps [][]complex12
 	case "batch":
 		b := s.batch.cur
 		if b == nil {
-			err = errors.New("the batch was closed")
+			err = errors.New(i18n.T("the batch was closed"))
 			break
 		}
 		var a *BatchAntenna
@@ -371,7 +371,7 @@ func (s *Server) finishMeasure(j *measureJob, last *Result, sweeps [][]complex12
 			a.Rep = briefOf(res.Multi)
 			err = s.store.SaveBatch(b)
 			j.Captured = a.ID
-			j.Message = fmt.Sprintf("%s captured: %s", a.Label, res.Multi.Text)
+			j.Message = i18n.T("%s captured: %s", a.Label, res.Multi.Text)
 			s.batch.publish = true
 		}
 	case "setup":

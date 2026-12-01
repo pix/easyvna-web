@@ -3,7 +3,8 @@ package rf
 import (
 	"fmt"
 	"math"
-	"strings"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // ---------- setup check: is the cable part of the antenna? ----------
@@ -85,8 +86,6 @@ const (
 	setupMinDG      = 0.003
 )
 
-var setupWhere = map[string]string{"B": "holding the cable 10–20 cm below the antenna", "C": "touching the cable near the VNA"}
-
 // SetupCompare compares step b with step a (hands off). window is the
 // resonance tolerance (± Hz, 0: ± 0.15 % of target), limit the band SWR
 // limit.
@@ -132,28 +131,33 @@ func SetupCompare(a, b SetupCapture, window, target, limit float64) SetupDiff {
 		d.Verdict = SetupSlight
 	}
 	d.Looks = d.Verdict != SetupQuiet && (d.DSWRTarget < -0.05 || d.DBandWorst < -0.05)
-	where := setupWhere[b.Step]
-	if where == "" {
-		where = "step " + b.Step
+	var where string // what was done, capitalised
+	switch b.Step {
+	case "B":
+		where = i18n.T("Holding the cable 10–20 cm below the antenna")
+	case "C":
+		where = i18n.T("Touching the cable near the VNA")
+	default:
+		where = i18n.T("Step %s", b.Step)
 	}
-	what := fmt.Sprintf("%s moved the resonance by %s MHz (%.0f %% of the ± %.2f MHz window)", capFirst(where), signedMHz(d.Shift), d.ShiftOfWin, window/1e6)
+	what := i18n.T("%s moved the resonance by %s MHz (%.0f %% of the ± %.2f MHz window)", where, signedMHz(d.Shift), d.ShiftOfWin, window/1e6)
 	if !a.Found || !b.Found {
-		what = capFirst(where) + " changed the curve (no resonance to compare)"
+		what = i18n.T("%s changed the curve (no resonance to compare)", where)
 	}
 	swr := ""
 	if d.DBandWorst != 0 {
-		swr = fmt.Sprintf(", the band's worst SWR %.2f → %.2f", a.BandWorst, b.BandWorst)
+		swr = i18n.T(", the band's worst SWR %.2f → %.2f", a.BandWorst, b.BandWorst)
 	}
 	switch d.Verdict {
 	case SetupQuiet:
-		d.Text = fmt.Sprintf("%s%s, RMS |ΔΓ| %.4f: within the noise or too small to change a verdict.", what, swr, d.DGamma)
+		d.Text = what + swr + i18n.T(", RMS |ΔΓ| %.4f: within the noise or too small to change a verdict.", d.DGamma)
 	case SetupSlight:
-		d.Text = fmt.Sprintf("%s%s, RMS |ΔΓ| %.4f: a small, measurable effect.", what, swr, d.DGamma)
+		d.Text = what + swr + i18n.T(", RMS |ΔΓ| %.4f: a small, measurable effect.", d.DGamma)
 	default:
-		d.Text = fmt.Sprintf("%s%s, RMS |ΔΓ| %.4f: the cable is part of the antenna.", what, swr, d.DGamma)
+		d.Text = what + swr + i18n.T(", RMS |ΔΓ| %.4f: the cable is part of the antenna.", d.DGamma)
 	}
 	if d.Looks {
-		d.Text += " The SWR looks better with the hand: that is loss (the hand absorbs power), not a better antenna."
+		d.Text += " " + i18n.T("The SWR looks better with the hand: that is loss (the hand absorbs power), not a better antenna.")
 	}
 	return d
 }
@@ -180,21 +184,21 @@ func SetupConclude(steps []SetupDiff) SetupVerdict {
 	shift := fmt.Sprintf("%s MHz", signedMHz(worst.Shift))
 	switch v.Verdict {
 	case SetupQuiet:
-		v.Title = "Cable is quiet: measurements are trustworthy"
-		v.Advice = "Touching the cable does not change the reading beyond the noise: what you measure is the antenna, not the cable."
-		v.Line = fmt.Sprintf("cable quiet (touch: %s, %.0f %% of the window)", shift, worst.ShiftOfWin)
+		v.Title = i18n.T("Cable is quiet: measurements are trustworthy")
+		v.Advice = i18n.T("Touching the cable does not change the reading beyond the noise: what you measure is the antenna, not the cable.")
+		v.Line = i18n.T("cable quiet (touch: %s, %.0f %% of the window)", shift, worst.ShiftOfWin)
 	case SetupSlight:
-		v.Title = "Cable has a small effect"
-		v.Advice = "Touching the cable changes the reading a little (" + shift + " when touched). Fine for tuning; a clip-on ferrite at the feed point removes it, and the final installation is the reference."
-		v.Line = fmt.Sprintf("cable slightly sensitive (touch: %s, %.0f %% of the window)", shift, worst.ShiftOfWin)
+		v.Title = i18n.T("Cable has a small effect")
+		v.Advice = i18n.T("Touching the cable changes the reading a little (%s when touched). Fine for tuning; a clip-on ferrite at the feed point removes it, and the final installation is the reference.", shift)
+		v.Line = i18n.T("cable slightly sensitive (touch: %s, %.0f %% of the window)", shift, worst.ShiftOfWin)
 	default:
-		v.Title = "The cable is part of the antenna"
-		v.Advice = "Shift of " + shift + " when touched: common-mode current flows on the coax shield, so the cable radiates and detunes the antenna. Add ferrite at the feed point (clip-on ferrites or a sleeve balun) and measure in the final installation; the hand-held reading is not the real performance."
-		v.Line = fmt.Sprintf("cable is part of the antenna (touch: %s, %.0f %% of the window): add a choke at the feed point", shift, worst.ShiftOfWin)
+		v.Title = i18n.T("The cable is part of the antenna")
+		v.Advice = i18n.T("Shift of %s when touched: common-mode current flows on the coax shield, so the cable radiates and detunes the antenna. Add ferrite at the feed point (clip-on ferrites or a sleeve balun) and measure in the final installation; the hand-held reading is not the real performance.", shift)
+		v.Line = i18n.T("cable is part of the antenna (touch: %s, %.0f %% of the window): add a choke at the feed point", shift, worst.ShiftOfWin)
 	}
 	for _, s := range steps {
 		if s.Looks {
-			v.Advice += " The SWR looked better when touched: loss masks mismatch; less is radiated."
+			v.Advice += " " + i18n.T("The SWR looked better when touched: loss masks mismatch; less is radiated.")
 			break
 		}
 	}
@@ -207,11 +211,4 @@ func signedMHz(hz float64) string {
 		return "0.00"
 	}
 	return fmt.Sprintf("%+.2f", v)
-}
-
-func capFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

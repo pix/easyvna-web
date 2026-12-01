@@ -92,6 +92,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .brand { font-weight: 700; letter-spacing: 0.02em; margin-right: 6px; }
 .spacer { flex: 1; }
+.top select.langsel { padding: 4px 6px; font-size: 13px; background: transparent; }
 .pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
   border: 1px solid var(--border); font-size: 12.5px; color: var(--ink2); white-space: nowrap;
@@ -281,6 +282,11 @@ input[type="number"], input:not([type]), select {
 }
 .tile b { font-size: 16px; letter-spacing: 0.03em; display: inline-flex; align-items: center; gap: 6px; }
 .tile span { font-size: 12px; color: var(--ink2); line-height: 1.25; }
+/* French labels are longer: on one row of 11 tiles, a smaller label. */
+@media (min-width: 1061px) {
+  :lang(fr) .actions .tile { padding-left: 8px; padding-right: 8px; }
+  :lang(fr) .actions .tile b { font-size: 13px; letter-spacing: 0; gap: 4px; }
+}
 .tile.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .tile.primary span { color: var(--accent-ink); opacity: 0.9; }
 .tile.accent { border-color: var(--accent); }
@@ -527,7 +533,7 @@ table.bants tr.bdelta button { padding: 1px 8px; font-size: 12px; margin-left: 6
   body { background: #fff; font-size: 10pt; }
   main { max-width: none; padding: 0; gap: 4mm; }
   .top { position: static; padding: 0 0 2mm; border-bottom: 0.4mm solid #111; }
-  .top button, .profiles, .calstrip, .actions, .hint, .seg, #btnBest, .tabs, details, .overlay, .toast,
+  .top button, .top select, .profiles, .calstrip, .actions, .hint, .seg, #btnBest, .tabs, details, .overlay, .toast,
   .banner, .holdpanel .hctl, .pchip .px, #legend + .spacer { display: none !important; }
   .panel, .vcard, .wbanner, .refrow, .holdpanel { box-shadow: none; break-inside: avoid; page-break-inside: avoid; }
   canvas.plot, canvas.plot.main, canvas.plot.smith { width: 100% !important; height: auto !important; max-width: 100%; }

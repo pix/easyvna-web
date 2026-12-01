@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -119,11 +120,11 @@ var nameRe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 func SnapshotFile(name string) (string, error) {
 	n := strings.TrimSpace(name)
 	if n == "" || len(n) > 80 {
-		return "", errors.New("snapshot name must be 1-80 characters")
+		return "", errors.New(i18n.T("snapshot name must be 1-80 characters"))
 	}
 	f := strings.Trim(nameRe.ReplaceAllString(n, "_"), "._")
 	if f == "" {
-		return "", errors.New("snapshot name has no usable characters")
+		return "", errors.New(i18n.T("snapshot name has no usable characters"))
 	}
 	return f + ".json", nil
 }
@@ -174,7 +175,7 @@ func (st *Store) LoadSnapshot(name string) (*Result, error) {
 	}
 	var r Result
 	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, fmt.Errorf("snapshot %s: %w", file, err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("snapshot %s", file), err)
 	}
 	return &r, nil
 }
@@ -476,7 +477,7 @@ func (st *Store) ReadReportFile(file string) ([]byte, error) {
 
 // ErrBadReportName is returned for report file names that are not plain
 // "<name>.html" files.
-var ErrBadReportName = errors.New("bad report name")
+var ErrBadReportName error = tErr("bad report name")
 
 // reportName validates a report file name and returns its store name.
 func reportName(file string) (string, error) {

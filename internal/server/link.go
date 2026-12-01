@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/qr"
 )
 
@@ -90,9 +91,9 @@ func CleanLink(raw string) (string, error) {
 	if s == "" {
 		return "", nil
 	}
-	bad := errors.New("the link must be a web address starting with http:// or https://")
+	bad := errors.New(i18n.T("the link must be a web address starting with http:// or https://"))
 	if len(s) > maxLinkLen {
-		return "", errors.New("the link is too long (2000 characters at most)")
+		return "", errors.New(i18n.T("the link is too long (2000 characters at most)"))
 	}
 	for _, r := range s {
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
@@ -158,6 +159,6 @@ func qrSVG(link string, sizeMm float64) template.HTML {
 	}
 	n := float64(c.Size + 8)
 	mm := math.Max(sizeMm, n*0.3)
-	return template.HTML(fmt.Sprintf(`<svg class="qr" viewBox="-4 -4 %.0f %.0f" width="%.1fmm" height="%.1fmm" role="img" aria-label="QR code of the link" shape-rendering="crispEdges">`+
-		`<rect x="-4" y="-4" width="%.0f" height="%.0f" fill="#fff"/><path fill="#000" d="%s"/></svg>`, n, n, mm, mm, n, n, c.SVGPath()))
+	return template.HTML(fmt.Sprintf(`<svg class="qr" viewBox="-4 -4 %.0f %.0f" width="%.1fmm" height="%.1fmm" role="img" aria-label="%s" shape-rendering="crispEdges">`+
+		`<rect x="-4" y="-4" width="%.0f" height="%.0f" fill="#fff"/><path fill="#000" d="%s"/></svg>`, n, n, mm, mm, template.HTMLEscapeString(i18n.T("QR code of the link")), n, n, c.SVGPath()))
 }

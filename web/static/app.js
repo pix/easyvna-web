@@ -2,6 +2,11 @@
 // EasyVNA Web browser UI: vanilla JS + canvas, no external dependencies.
 
 const $ = (id) => document.getElementById(id);
+// Translations (i18n.js): T(englishText, ...args); LANG is 'en' or 'fr'.
+const I18N = window.EasyVNAi18n || { lang: 'en', t: (s, ...a) => s.replace(/\{(\d+)\}/g, (m, i) => (i < a.length ? String(a[i]) : m)), translateDOM() {}, selector() {} };
+const T = I18N.t, LANG = I18N.lang;
+I18N.translateDOM(document.body);
+I18N.selector($('langSel'));
 const S = {
   state: null, res: null, ref: null, refKey: '', refName: '',
   cursorIdx: null, tab: 'smith', swrMaxUser: null, snapshots: [], lastCfgKey: '',
@@ -46,7 +51,7 @@ function resLim(r) { const b = r && r.summary && r.summary.bands && r.summary.ba
 const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
 async function api(method, path, body) {
-  const opt = { method, headers: {} };
+  const opt = { method, headers: { 'X-EasyVNA-Lang': LANG } };
   if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   const r = await fetch(path, opt);
   const ct = r.headers.get('Content-Type') || '';
@@ -96,11 +101,11 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawAll);
 
 // ---------- server events ----------
 function connectEvents() {
-  const es = new EventSource('api/events');
+  const es = new EventSource('api/events?lang=' + LANG);
   es.addEventListener('state', (e) => { S.state = JSON.parse(e.data); renderState(); });
   es.addEventListener('sweep', (e) => { setResult(JSON.parse(e.data)); });
   es.addEventListener('snapshots', (e) => { S.snapshots = JSON.parse(e.data); renderSnaps(); });
-  es.onerror = () => { showBanner('Lost connection to the EasyVNA Web server, retrying…'); };
+  es.onerror = () => { showBanner(T('Lost connection to the EasyVNA Web server, retrying…')); };
   es.onopen = () => { showBanner(''); };
 }
 function showBanner(msg) { const b = $('banner'); b.textContent = msg; b.hidden = !msg; }
@@ -108,11 +113,11 @@ function showBanner(msg) { const b = $('banner'); b.textContent = msg; b.hidden 
 // ---------- state rendering ----------
 const STEPS = ['open', 'short', 'load', 'done', 'save'];
 const STEP_HELP = {
-  open: 'Fit the OPEN standard at the end of the pigtail (where the antenna goes), then tap OPEN. OPEN starts a new calibration.',
-  short: 'Fit the SHORT, then tap SHORT.',
-  load: 'Fit the 50 Ω LOAD, then tap LOAD.',
-  done: 'Tap DONE to compute and apply the correction.',
-  save: 'Tap SAVE to keep it for this profile.',
+  open: T('Fit the OPEN standard at the end of the pigtail (where the antenna goes), then tap OPEN. OPEN starts a new calibration.'),
+  short: T('Fit the SHORT, then tap SHORT.'),
+  load: T('Fit the 50 Ω LOAD, then tap LOAD.'),
+  done: T('Tap DONE to compute and apply the correction.'),
+  save: T('Tap SAVE to keep it for this profile.'),
 };
 function currentProfile() {
   const st = S.state; if (!st) return null;
@@ -125,20 +130,20 @@ function renderState() {
   pill.classList.toggle('on', st.connected);
   if (st.connected && st.info) {
     const easy = st.info.fork && /easyvna|pix/i.test(st.info.fork);
-    $('devtext').textContent = `${st.info.model} · fw ${st.info.version}${easy ? ' · EasyVNA' : ''}${st.info.experimental ? ' · EXPERIMENTAL' : ''}${st.info.mock ? ' · SIMULATED' : ''}`;
-  } else $('devtext').textContent = 'not connected';
-  pill.title = st.info ? `${st.info.port}, ${st.info.maxPoints} points/scan${st.info.fork ? ', fork: ' + st.info.fork : ''}` : (st.error || '');
+    $('devtext').textContent = `${st.info.model} · fw ${st.info.version}${easy ? ' · EasyVNA' : ''}${st.info.experimental ? ' · ' + T('EXPERIMENTAL') : ''}${st.info.mock ? ' · ' + T('SIMULATED') : ''}`;
+  } else $('devtext').textContent = T('not connected');
+  pill.title = st.info ? T('{0}, {1} points/scan', st.info.port, st.info.maxPoints) + (st.info.fork ? T(', fork: {0}', st.info.fork) : '') : (st.error || '');
   $('ropill').hidden = !st.readOnly;
   const cal = st.cal.status, cp = $('calpill');
   cp.className = 'pill ' + (!st.connected || !cal.known ? '' : cal.applied ? 'calon' : 'caloff');
   cp.textContent = !st.connected ? 'CAL –' : !cal.known ? 'CAL ?' : cal.applied ? 'CAL ON' : 'CAL OFF';
-  cp.title = 'Firmware reports: ' + (cal.raw || '(nothing)');
-  showBanner(!st.connected && st.error ? 'Device: ' + st.error : '');
+  cp.title = T('Firmware reports: {0}', cal.raw || T('(nothing)'));
+  showBanner(!st.connected && st.error ? T('Device: {0}', st.error) : '');
   const cb = $('btnConnect');
   if (cb.dataset.idle == null) cb.dataset.idle = cb.textContent; // "Connect" (browser) or "Reconnect"
-  cb.textContent = st.connected ? 'Disconnect' : cb.dataset.idle;
-  cb.title = st.connected ? 'Release the NanoVNA: while EasyVNA Web is connected, its own screen is paused and its menus are slow'
-    : (HOST ? 'Choose the NanoVNA (USB) and connect' : 'Connect to the NanoVNA');
+  cb.textContent = st.connected ? T('Disconnect') : cb.dataset.idle;
+  cb.title = st.connected ? T('Release the NanoVNA: while EasyVNA Web is connected, its own screen is paused and its menus are slow')
+    : (HOST ? T('Choose the NanoVNA (USB) and connect') : T('Connect to the NanoVNA'));
 
   renderProfiles(); renderCal(); renderTiles(); renderAdvanced(); renderDevice(); renderMeasureBar();
   if (!$('setupView').hidden) renderSetup();
@@ -166,7 +171,7 @@ function renderProfiles() {
     const saved = dp ? dp.cal : !!(meta && meta.start === p.start && meta.stop === p.stop);
     const big = p.identify ? esc(p.label) : `${esc(p.label)}<small>MHz</small>`;
     b.innerHTML = `<span class="big">${big}</span><span class="sub">${esc(p.sub)}</span>
-      <span class="calnote ${saved ? 'ok' : ''}">${saved ? '✓ calibrated' : 'not calibrated yet'}</span>`;
+      <span class="calnote ${saved ? 'ok' : ''}">${saved ? T('✓ calibrated') : T('not calibrated yet')}</span>`;
     b.onclick = () => selectProfile(p.id);
     box.appendChild(b);
   }
@@ -174,8 +179,8 @@ function renderProfiles() {
     const sv = savedCustom(st, n), cb = document.createElement('button');
     cb.type = 'button'; cb.className = 'profile'; cb.id = n ? 'custom2Card' : 'customCard';
     cb.setAttribute('aria-pressed', String(!currentProfile() && customIdx(st) === n));
-    cb.innerHTML = `<span class="big">${n ? 'Custom 2' : 'Custom'}</span><span class="sub">${sv ? `${mhzR(sv.start)}–${mhzR(sv.stop)} MHz` : 'your own range'}</span>
-      <span class="calnote ${sv ? 'ok' : ''}">${sv ? '✓ calibrated' + (sv.points > 1 ? ' · ' + sv.points + ' pts' : '') : 'nothing saved yet'}</span>`;
+    cb.innerHTML = `<span class="big">${n ? 'Custom 2' : 'Custom'}</span><span class="sub">${sv ? `${mhzR(sv.start)}–${mhzR(sv.stop)} MHz` : T('your own range')}</span>
+      <span class="calnote ${sv ? 'ok' : ''}">${sv ? T('✓ calibrated') + (sv.points > 1 ? ' · ' + sv.points + ' pts' : '') : T('nothing saved yet')}</span>`;
     cb.onclick = () => customPanel(n);
     box.appendChild(cb);
   }
@@ -195,7 +200,7 @@ async function selectProfile(id) {
 // The name of a calibration slot: the profile that owns it, CUSTOM, or "slot N" (free)
 function slotName(st, n) {
   const p = st.profiles.find((q) => q.calSlot === n);
-  return p ? p.label : n === CUSTOM_SLOT ? 'CUSTOM' : n === CUSTOM_SLOT + 1 ? 'CUSTOM2' : 'slot ' + n;
+  return p ? p.label : n === CUSTOM_SLOT ? 'CUSTOM' : n === CUSTOM_SLOT + 1 ? 'CUSTOM2' : T('slot {0}', n);
 }
 function calSlotFor(st) {
   const c = st.config;
@@ -217,15 +222,15 @@ async function askCustomRange(opts = {}) {
   const c = opts.change && sv ? { start: sv.start, stop: sv.stop, points: sv.points > 1 ? sv.points : st.config.points } : st.config;
   const differs = !opts.change && !!sv && (Math.abs(sv.start - c.start) >= 1 || Math.abs(sv.stop - c.stop) >= 1 || (sv.points > 1 && sv.points !== c.points));
   const choices = [...new Set([...(st.pointChoices || []), c.points, ...(sv && sv.points > 1 ? [sv.points] : [])])].sort((a, b) => a - b);
-  const f = `<label class="stepsub">Start, MHz <input id="ccStart" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.start)}"></label>
-    <label class="stepsub">Stop, MHz <input id="ccStop" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.stop)}"></label>
-    <label class="stepsub">Points <select id="ccPts">${choices.map((n) => `<option value="${n}" ${n === c.points ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    ${differs ? `<p class="stepsub">Saved ${name} calibration: ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}. <button type="button" id="ccSaved">Use this range</button></p>` : ''}`;
-  const text = opts.change ? `The ${name} range to sweep and calibrate next (OPEN → SHORT → LOAD → DONE → SAVE, saved as ${name}).`
-    : `The calibration is valid only over this range and these points. It is saved as ${name}` +
-    (differs ? `, replacing the saved ${name} calibration, which covers another range.` : (sv ? ', replacing the saved one.' : '.')) +
-    (st.cal.status.applied ? ' OPEN resets the calibration in the NanoVNA\'s memory.' : '');
-  const pr = ask(opts.change ? `${name} range` : 'Calibrate a custom range', text, opts.change ? 'Set range' : 'Measure OPEN', f);
+  const f = `<label class="stepsub">${T('Start, MHz')} <input id="ccStart" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.start)}"></label>
+    <label class="stepsub">${T('Stop, MHz')} <input id="ccStop" type="number" step="0.001" min="0" inputmode="decimal" value="${mhzR(c.stop)}"></label>
+    <label class="stepsub">${T('Points')} <select id="ccPts">${choices.map((n) => `<option value="${n}" ${n === c.points ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${differs ? `<p class="stepsub">${T('Saved {0} calibration: {1}–{2} MHz{3}.', name, mhzR(sv.start), mhzR(sv.stop), sv.points > 1 ? T(', {0} points', sv.points) : '')} <button type="button" id="ccSaved">${T('Use this range')}</button></p>` : ''}`;
+  const text = opts.change ? T('The {0} range to sweep and calibrate next (OPEN → SHORT → LOAD → DONE → SAVE, saved as {0}).', name)
+    : T('The calibration is valid only over this range and these points.') + ' ' +
+    (differs ? T('It is saved as {0}, replacing the saved {0} calibration, which covers another range.', name) : (sv ? T('It is saved as {0}, replacing the saved one.', name) : T('It is saved as {0}.', name))) +
+    (st.cal.status.applied ? ' ' + T('OPEN resets the calibration in the NanoVNA\'s memory.') : '');
+  const pr = ask(opts.change ? T('{0} range', name) : T('Calibrate a custom range'), text, opts.change ? T('Set range') : T('Measure OPEN'), f);
   if (differs) $('ccSaved').onclick = () => {
     $('ccStart').value = mhzR(sv.start); $('ccStop').value = mhzR(sv.stop);
     if (sv.points > 1) $('ccPts').value = String(sv.points);
@@ -234,7 +239,7 @@ async function askCustomRange(opts = {}) {
   const start = Math.round(parseFloat(String($('ccStart').value).replace(',', '.')) * 1e6);
   const stop = Math.round(parseFloat(String($('ccStop').value).replace(',', '.')) * 1e6);
   const points = Number($('ccPts').value);
-  if (!(start > 0 && stop > start)) throw new Error('give a start below the stop');
+  if (!(start > 0 && stop > start)) throw new Error(T('give a start below the stop'));
   const cur = S.state.config;
   if (start !== cur.start || stop !== cur.stop || points !== cur.points || cur.profile !== CUSTOM_IDS[n]) {
     await api('POST', 'api/config', { start, stop, points, profile: CUSTOM_IDS[n] });
@@ -269,12 +274,12 @@ function askChoice(title, text, choices) {
 // The CUSTOM / CUSTOM2 card (n = 0 / 1): its saved range, use it, change it, or calibrate it again
 async function customPanel(n = 0) {
   const st = S.state, sv = savedCustom(st, n), name = CUSTOM_NAMES[n], id = CUSTOM_IDS[n];
-  const text = sv ? `Saved ${name} range: ${mhzR(sv.start)}–${mhzR(sv.stop)} MHz${sv.points > 1 ? ', ' + sv.points + ' points' : ''}, saved with its calibration.`
-    : `No ${name} range saved yet: set one, then calibrate it (OPEN → SAVE).`;
+  const text = sv ? T('Saved {0} range: {1}–{2} MHz{3}, saved with its calibration.', name, mhzR(sv.start), mhzR(sv.stop), sv.points > 1 ? T(', {0} points', sv.points) : '')
+    : T('No {0} range saved yet: set one, then calibrate it (OPEN → SAVE).', name);
   const k = await askChoice(name, text, [
-    { key: 'use', label: 'Use it', primary: true, disabled: !sv },
-    { key: 'change', label: sv ? 'Change range…' : 'Set range…', primary: !sv },
-    { key: 'recal', label: 'Recalibrate', disabled: !sv },
+    { key: 'use', label: T('Use it'), primary: true, disabled: !sv },
+    { key: 'change', label: sv ? T('Change range…') : T('Set range…'), primary: !sv },
+    { key: 'recal', label: T('Recalibrate'), disabled: !sv },
   ]);
   if (!k) return;
   await run(async () => {
@@ -288,14 +293,14 @@ async function customPanel(n = 0) {
     S.customOk = `${c.start}/${c.stop}/${c.points}`;          // range just confirmed: OPEN does not ask again
     S.calOpen = true; renderCal();
     $('calstrip').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    toast(k === 'change' ? `${name} range set: now calibrate it, OPEN → SAVE` : `Calibrate ${name}: OPEN → SAVE`);
+    toast(k === 'change' ? T('{0} range set: now calibrate it, OPEN → SAVE', name) : T('Calibrate {0}: OPEN → SAVE', name));
   });
 }
 
 function renderCal() {
   const st = S.state, c = st.cal, cfg = st.config, p = currentProfile();
-  const name = p ? (p.identify ? p.label : p.label + ' MHz') + ' profile'
-    : `${customIdx(st) ? 'CUSTOM2' : 'custom'} range ${mhzR(cfg.start)}–${mhzR(cfg.stop)} MHz (${cfg.points} points)`;
+  const name = p ? T('the {0} profile', p.identify ? p.label : p.label + ' MHz')
+    : T('the {0} range {1}–{2} MHz ({3} points)', customIdx(st) ? 'CUSTOM2' : 'custom', mhzR(cfg.start), mhzR(cfg.stop), cfg.points);
   const a = c.active;
   const good = st.connected && a && c.matches && c.status.applied;
   const flow = c.flow || { steps: {} };
@@ -307,17 +312,17 @@ function renderCal() {
   strip.classList.toggle('ok', !!good);
   strip.classList.toggle('need', st.connected && !good && !st.readOnly);
   let sum;
-  if (!st.connected) sum = '<span class="muted">Calibration: connect a NanoVNA.</span>';
-  else if (good) sum = `<b style="color:var(--good-ink)">✓ Calibrated</b> for the ${esc(name)} <span class="muted">(${esc(a.source)}, ${mhzR(a.start)}–${mhzR(a.stop)} MHz)</span>`;
-  else if (a) sum = `<b style="color:var(--warn-ink)">! Calibrate the ${esc(name)}</b>: the active calibration is for ${mhzR(a.start)}–${mhzR(a.stop)} MHz. Each profile needs its own.`;
-  else sum = c.status.applied ? `<b style="color:var(--warn-ink)">! Calibration range unknown</b> (loaded by the firmware). Calibrate the ${esc(name)} to be sure.`
-    : `<b style="color:var(--bad-ink)">! Not calibrated</b>. Calibrate the ${esc(name)}.`;
-  if (st.readOnly) sum += ' <span class="muted">· read-only: calibration disabled</span>';
-  if (st.connected && st.info && st.info.hostCal) sum += ' <span class="muted">· this NanoVNA sends raw data: EasyVNA Web calibrates it and keeps each SAVE in its data folder</span>';
+  if (!st.connected) sum = `<span class="muted">${T('Calibration: connect a NanoVNA.')}</span>`;
+  else if (good) sum = `<b style="color:var(--good-ink)">${T('✓ Calibrated')}</b> ${T('for {0}', esc(name))} <span class="muted">(${esc(a.source)}, ${mhzR(a.start)}–${mhzR(a.stop)} MHz)</span>`;
+  else if (a) sum = `<b style="color:var(--warn-ink)">${T('! Calibrate {0}', esc(name))}</b>${T(': the active calibration is for {0}–{1} MHz. Each profile needs its own.', mhzR(a.start), mhzR(a.stop))}`;
+  else sum = c.status.applied ? `<b style="color:var(--warn-ink)">${T('! Calibration range unknown')}</b> ${T('(loaded by the firmware). Calibrate {0} to be sure.', esc(name))}`
+    : `<b style="color:var(--bad-ink)">${T('! Not calibrated')}</b>. ${T('Calibrate {0}.', esc(name))}`;
+  if (st.readOnly) sum += ` <span class="muted">· ${T('read-only: calibration disabled')}</span>`;
+  if (st.connected && st.info && st.info.hostCal) sum += ` <span class="muted">· ${T('this NanoVNA sends raw data: EasyVNA Web calibrates it and keeps each SAVE in its data folder')}</span>`;
   $('calsummary').innerHTML = sum;
   const tg = $('btnCalToggle');
   tg.hidden = !good || st.readOnly || inFlow;
-  tg.textContent = S.calOpen ? 'Hide' : 'Recalibrate';
+  tg.textContent = S.calOpen ? T('Hide') : T('Recalibrate');
   $('calbody').hidden = !open;
 
   const busy = !!st.busy;
@@ -340,11 +345,11 @@ function renderCal() {
   $('autoRecall').checked = !!c.settings.autoRecall;
   let msg;
   const running = Object.keys(steps).find((k) => steps[k] === 'running');
-  if (running) msg = `Measuring ${running.toUpperCase()}…`;
-  else if (flowCurrent && flow.message && /fail|did not/.test(flow.message)) msg = `<span class="bad">${esc(flow.message)}</span>`;
+  if (running) msg = T('Measuring {0}…', running.toUpperCase());
+  else if (flowCurrent && flow.message && flow.failed) msg = `<span class="bad">${esc(flow.message)}</span>`;
   else if (next) msg = (flowCurrent && flow.message ? esc(flow.message) + '. ' : '') + STEP_HELP[next];
-  else msg = 'Calibration complete and saved.';
-  $('calmsg').innerHTML = msg + ` <span class="muted small">Firmware: ${esc(c.status.raw || 'no cal data')}</span>`;
+  else msg = T('Calibration complete and saved.');
+  $('calmsg').innerHTML = msg + ` <span class="muted small">${T('Firmware: {0}', esc(c.status.raw || T('no cal data')))}</span>`;
 }
 $('btnCalToggle').onclick = () => { S.calOpen = !S.calOpen; renderCal(); };
 for (const btn of document.querySelectorAll('.calstep')) {
@@ -354,19 +359,19 @@ for (const btn of document.querySelectorAll('.calstep')) {
       const slot = $('slotSel').value, name = slotName(S.state, Number(slot));
       const dp = S.state.deviceProfiles;
       const hc = S.state.info && S.state.info.hostCal;
-      if (!(await ask(`Save as ${name}?`, hc ? `This replaces the ${name} calibration EasyVNA Web keeps for this NanoVNA (in ${HOST ? 'this browser' : 'the data folder'}; the device itself stores none).`
-        : `This replaces the ${name} calibration stored on the NanoVNA${dp ? ' (the device\'s ' + name + ' profile will load it)' : ''}. It cannot be undone from here.`, `Save as ${name}`))) return;
+      if (!(await ask(T('Save as {0}?', name), hc ? T('This replaces the {0} calibration EasyVNA Web keeps for this NanoVNA (in {1}; the device itself stores none).', name, HOST ? T('this browser') : T('the data folder'))
+        : T('This replaces the {0} calibration stored on the NanoVNA{1}. It cannot be undone from here.', name, dp ? ' ' + T('(the device\'s {0} profile will load it)', name) : ''), T('Save as {0}', name)))) return;
       await api('POST', 'api/cal/save', { slot: Number(slot) });
-      toast('Calibration saved as ' + name); S.calOpen = false;
+      toast(T('Calibration saved as {0}', name)); S.calOpen = false;
       return;
     }
-    if (s === 'open' && S.state.tune.active) toast('TUNE closed: the calibration is for the profile range');
+    if (s === 'open' && S.state.tune.active) toast(T('TUNE closed: the calibration is for the profile range'));
     const cc = S.state.config;
     if (s === 'open' && !currentProfile() && S.customOk !== `${cc.start}/${cc.stop}/${cc.points}`) {
       if (!(await askCustomRange())) return;
     } else if (s === 'open' && S.state.cal.status.applied &&
-        !(await ask('Start a new calibration?', S.state.info && S.state.info.hostCal ? 'OPEN starts a new calibration (the saved slots are untouched until you tap SAVE).'
-          : 'OPEN resets the calibration in the NanoVNA\'s memory (the saved slots are untouched until you tap SAVE).', 'Reset and measure OPEN'))) return;
+        !(await ask(T('Start a new calibration?'), S.state.info && S.state.info.hostCal ? T('OPEN starts a new calibration (the saved slots are untouched until you tap SAVE).')
+          : T('OPEN resets the calibration in the NanoVNA\'s memory (the saved slots are untouched until you tap SAVE).'), T('Reset and measure OPEN')))) return;
     await api('POST', 'api/cal/step/' + s, s === 'open' ? { fresh: true } : {});
     if (s === 'done' && S.state && !S.state.continuous) await api('POST', 'api/sweep');
   });
@@ -378,9 +383,9 @@ $('slotSel').onchange = () => run(async () => {
 });
 $('btnRecall').onclick = () => run(async () => {
   const slot = $('slotSel').value, name = slotName(S.state, Number(slot));
-  if (!(await ask(`Load the saved ${name} calibration?`, `Loads it into the NanoVNA (replaces the calibration in use, nothing is saved).`, 'Load'))) return;
+  if (!(await ask(T('Load the saved {0} calibration?', name), T('Loads it into the NanoVNA (replaces the calibration in use, nothing is saved).'), T('Load')))) return;
   await api('POST', 'api/cal/recall', { slot: Number(slot) });
-  toast(`Loaded the saved ${name} calibration`);
+  toast(T('Loaded the saved {0} calibration', name));
 });
 $('autoRecall').onchange = () => run(() => api('POST', 'api/settings', { autoRecall: $('autoRecall').checked }));
 
@@ -392,46 +397,47 @@ function tile(id, title, sub, cls) {
   t.classList.remove('on', 'set');
   if (cls) t.classList.add(cls);
 }
+const posN = (n) => (n === 1 ? T('{0} position', n) : T('{0} positions', n));
 function renderTiles() {
   const st = S.state, prof = st.config.profile;
   $('aSweep').disabled = !!st.busy;
-  tile('aLive', '<i class="led"></i>LIVE', st.continuous ? 'sweeping · tap to stop' : 'off · tap to start', st.continuous ? 'on' : '');
+  tile('aLive', '<i class="led"></i>' + T('LIVE'), st.continuous ? T('sweeping · tap to stop') : T('off · tap to start'), st.continuous ? 'on' : '');
   $('aLive').setAttribute('aria-pressed', String(st.continuous));
   const tgt = defaultTarget();
-  tile('aTune', 'TUNE', st.tune.active ? 'open · ' + mhzR(st.tune.target) + ' MHz' : tgt ? 'to ' + mhzR(tgt) + ' MHz' : 'trim to target', st.tune.active ? 'on' : '');
+  tile('aTune', T('TUNE'), st.tune.active ? T('open · {0} MHz', mhzR(st.tune.target)) : tgt ? T('to {0} MHz', mhzR(tgt)) : T('trim to target'), st.tune.active ? 'on' : '');
   const ref = st.refs[prof];
-  let refSub = S.res && S.res.source ? 'tap: use this file as REF' : 'tap: store this trace';
+  let refSub = S.res && S.res.source ? T('tap: use this file as REF') : T('tap: store this trace');
   if (ref) {
     const d = S.res && S.res.ref;
-    refSub = (ref.file ? `from ${ref.file}` : `set ${hhmm(ref.time)}`) + (d && d.df != null ? ` · Δf ${sgn(d.df / 1e6, 2)} MHz` : '') + ' · tap: replace';
+    refSub = (ref.file ? T('from {0}', ref.file) : T('set {0}', hhmm(ref.time))) + (d && d.df != null ? ' · ' + T('Δf {0} MHz', sgn(d.df / 1e6, 2)) : '') + ' · ' + T('tap: replace');
   }
   tile('aRef', ref ? 'REF ✓' : 'REF', refSub, ref ? 'set' : '');
   $('aRefClear').hidden = !ref;
   const hv = st.hold, hl = S.res && S.res.hold;
-  let hsub = 'stable positions · off';
+  let hsub = T('stable positions · off');
   if (hv.on) {
-    if (!hl) hsub = 'on · waiting for a sweep';
-    else if (hl.status === 'moving') hsub = `moving… · ${hl.positions} position${hl.positions === 1 ? '' : 's'}`;
-    else if (hl.status === 'settling' || hl.status === 'waiting') hsub = `settling ${hl.run}/${hl.need} · keep still`;
-    else hsub = `${hl.positions} position${hl.positions === 1 ? '' : 's'}` + (hl.positions > 1 ? ` · Δres ${(hl.resSpread / 1e6).toFixed(1)} MHz` : '');
+    if (!hl) hsub = T('on · waiting for a sweep');
+    else if (hl.status === 'moving') hsub = T('moving… · {0}', posN(hl.positions));
+    else if (hl.status === 'settling' || hl.status === 'waiting') hsub = T('settling {0}/{1} · keep still', hl.run, hl.need);
+    else hsub = posN(hl.positions) + (hl.positions > 1 ? ' · ' + T('Δres {0} MHz', (hl.resSpread / 1e6).toFixed(1)) : '');
   }
-  tile('aHold', 'HOLD', hsub, hv.on ? 'on' : '');
+  tile('aHold', T('HOLD'), hsub, hv.on ? 'on' : '');
   $('aHold').setAttribute('aria-pressed', String(hv.on));
   renderHoldPanel();
   const avg = st.config.avg || 1;
-  tile('aAvg', `AVG ×${avg}`, avg > 1 ? `averaging ${avg} · tap: ×${nextAvg(avg)}` : 'off · tap: ×2', avg > 1 ? 'on' : '');
+  tile('aAvg', T('AVG ×{0}', avg), avg > 1 ? T('averaging {0} · tap: ×{1}', avg, nextAvg(avg)) : T('off · tap: ×2'), avg > 1 ? 'on' : '');
   const c = st.compare;
-  tile('aCompare', 'COMPARE', c.hasA ? `A: ${c.aName} · ${Math.max(0, c.leaderboard.length - 1)} tested` : 'S21 A vs B', c.active ? 'on' : c.hasA ? 'set' : '');
+  tile('aCompare', T('COMPARE'), c.hasA ? T('A: {0} · {1} tested', c.aName, Math.max(0, c.leaderboard.length - 1)) : T('S21 A vs B'), c.active ? 'on' : c.hasA ? 'set' : '');
   const hi = S.hist;
   const drift = hi && hi.drift && hi.drift.warnings.some((w) => w.level !== 'info');
-  tile('aHist', drift ? 'HISTORY ⚠' : 'HISTORY', hi && hi.history.length ? `${hi.name} · ${hi.history.length} log${hi.history.length === 1 ? '' : 's'}${drift ? ' · drift' : ''}` : 'log & drift', drift ? 'set' : '');
+  tile('aHist', drift ? T('HISTORY ⚠') : T('HISTORY'), hi && hi.history.length ? `${hi.name} · ${hi.history.length === 1 ? T('{0} log', hi.history.length) : T('{0} logs', hi.history.length)}${drift ? ' · ' + T('drift') : ''}` : T('log & drift'), drift ? 'set' : '');
   const bs = st.batch;
-  tile('aBatch', 'BATCH', bs.active ? `${bs.name} · ${bs.n} captured${bs.auto ? ' · auto' : ''}` : 'test a lot', bs.auto ? 'on' : bs.active ? 'set' : '');
-  tile('aReport', 'REPORT', st.reportChoices.length ? `${st.reportChoices.length} profile sweep${st.reportChoices.length > 1 ? 's' : ''} ready` : 'sweep first', '');
+  tile('aBatch', T('BATCH'), bs.active ? `${bs.name} · ${T('{0} captured', bs.n)}${bs.auto ? ' · ' + T('auto') : ''}` : T('test a lot'), bs.auto ? 'on' : bs.active ? 'set' : '');
+  tile('aReport', T('REPORT'), st.reportChoices.length ? (st.reportChoices.length > 1 ? T('{0} profile sweeps ready', st.reportChoices.length) : T('{0} profile sweep ready', st.reportChoices.length)) : T('sweep first'), '');
   const hint = $('hint');
   hint.innerHTML = ref
-    ? '<b>Detuning test:</b> REF in free air, then hold the antenna or put it in its enclosure and read <b>Δf</b> below.'
-    : '<b>Tip:</b> REF stores this trace as a dashed overlay. Use it before/after a trim, or for a detuning test (free air → hand/enclosure).';
+    ? T('<b>Detuning test:</b> REF in free air, then hold the antenna or put it in its enclosure and read <b>Δf</b> below.')
+    : T('<b>Tip:</b> REF stores this trace as a dashed overlay. Use it before/after a trim, or for a detuning test (free air → hand/enclosure).');
 }
 const AVGS = [1, 2, 4, 8, 16];
 const nextAvg = (n) => AVGS[(AVGS.indexOf(n) + 1) % AVGS.length];
@@ -441,7 +447,7 @@ $('aAvg').onclick = () => run(() => api('POST', 'api/avg', { n: nextAvg((S.state
 $('aHold').onclick = () => run(async () => {
   const on = !S.state.hold.on;
   if (!on && S.state.hold.positions > 0 &&
-      !(await ask('Turn HOLD off?', `The ${S.state.hold.positions} captured position(s) are discarded.`, 'Turn off'))) return;
+      !(await ask(T('Turn HOLD off?'), T('The {0} captured position(s) are discarded.', S.state.hold.positions), T('Turn off')))) return;
   const r = await api('POST', 'api/hold', { on });
   S.hold.highlight = 0; S.hold.traces = {};
   toast(r.message);
@@ -449,22 +455,22 @@ $('aHold').onclick = () => run(async () => {
 });
 $('aRef').onclick = () => run(async () => {
   const r = await api('POST', 'api/ref');
-  toast(r.message, { undo: async () => { await api('POST', 'api/ref/undo'); toast('REF restored'); } });
+  toast(r.message, { undo: async () => { await api('POST', 'api/ref/undo'); toast(T('REF restored')); } });
 });
 $('aRefClear').onclick = () => run(async () => {
   await api('DELETE', 'api/ref');
-  toast('REF cleared', { undo: async () => { await api('POST', 'api/ref/undo'); toast('REF restored'); } });
+  toast(T('REF cleared'), { undo: async () => { await api('POST', 'api/ref/undo'); toast(T('REF restored')); } });
 });
 $('aTune').onclick = () => openTune();
 $('aCompare').onclick = () => openCompare();
 $('aReport').onclick = () => openReport();
 $('btnConnect').onclick = () => run(async () => {
   if (S.state && S.state.connected) { // release the NanoVNA: its own sweep and menus come back
-    await api('POST', 'api/disconnect'); toast('Disconnected: the NanoVNA runs on its own again');
+    await api('POST', 'api/disconnect'); toast(T('Disconnected: the NanoVNA runs on its own again'));
     return;
   }
   if (HOST) await HOST.beforeConnect(); // Web Serial: pick the port while the click still counts
-  await api('POST', 'api/connect'); toast('Connected');
+  await api('POST', 'api/connect'); toast(T('Connected'));
 });
 
 // REF overlay follows the current profile's stored REF.
@@ -483,7 +489,7 @@ function onHoldResult(r) {
   const h = r.hold; if (!h) return;
   if (h.captured && h.captured !== S.hold.lastCaptured) {
     S.hold.lastCaptured = h.captured;
-    toast(`position ${h.captured} captured` + (h.positions > 1 ? ` · resonance spread ${(h.resSpread / 1e6).toFixed(1)} MHz` : ''));
+    toast(T('position {0} captured', h.captured) + (h.positions > 1 ? ' · ' + T('resonance spread {0} MHz', (h.resSpread / 1e6).toFixed(1)) : ''));
   }
   if (h.version !== S.hold.version) {
     S.hold.version = h.version;
@@ -504,31 +510,31 @@ function renderHoldPanel() {
   if (box.hidden) return;
   const h = S.res && S.res.hold;
   const n = h ? h.positions : 0;
-  const status = !h ? 'waiting for a sweep' : h.status === 'moving' ? '<b class="mv">moving…</b> (sweep rejected)'
-    : h.status === 'settling' || h.status === 'waiting' ? `settling ${h.run}/${h.need}: keep it still`
-    : h.status === 'captured' ? `<b class="ok">position ${h.captured} captured</b>`
-    : h.status === 'duplicate' ? `steady, same as position ${h.sameAs}` : h.status === 'full' ? 'position list full: clear some'
-    : `steady at position ${h.sameAs || n}: now bend or move it to the next position`;
+  const status = !h ? T('waiting for a sweep') : h.status === 'moving' ? T('<b class="mv">moving…</b> (sweep rejected)')
+    : h.status === 'settling' || h.status === 'waiting' ? T('settling {0}/{1}: keep it still', h.run, h.need)
+    : h.status === 'captured' ? `<b class="ok">${T('position {0} captured', h.captured)}</b>`
+    : h.status === 'duplicate' ? T('steady, same as position {0}', h.sameAs) : h.status === 'full' ? T('position list full: clear some')
+    : T('steady at position {0}: now bend or move it to the next position', h.sameAs || n);
   const key = JSON.stringify([h && h.version, n, S.hold.highlight, st.hold.n, st.hold.sensitivity]);
   if (key === S.hold.panelKey && $('holdStatus')) { $('holdStatus').innerHTML = status; return; }
   S.hold.panelKey = key;
-  const seg = (key, vals, cur) => vals.map((v) => `<button type="button" data-${key}="${v}" aria-pressed="${String(v) === String(cur)}">${v}</button>`).join('');
+  const seg = (key, vals, cur) => vals.map((v) => `<button type="button" data-${key}="${v}" aria-pressed="${String(v) === String(cur)}">${{ low: T('low'), normal: T('normal'), high: T('high') }[v] || v}</button>`).join('');
   const chips = h && h.list.length ? h.list.map((p) => `<span class="pchip ${S.hold.highlight === p.id ? 'hl' : ''}" data-id="${p.id}">
-      <button type="button" class="pmain" data-id="${p.id}" title="Highlight on the plot">#${p.id} <b>${mhz(p.resFreq)}</b>${p.bandWorst ? ` · worst ${swrText(p.bandWorst)}` : ` · SWR ${swrText(p.minSWR)}`}</button>
-      <button type="button" class="px" data-rm="${p.id}" aria-label="Remove position ${p.id}">×</button></span>`).join('') : '<span class="muted">No positions yet.</span>';
+      <button type="button" class="pmain" data-id="${p.id}" title="${T('Highlight on the plot')}">#${p.id} <b>${mhz(p.resFreq)}</b>${p.bandWorst ? ` · ${T('worst {0}', swrText(p.bandWorst))}` : ` · ${T('SWR {0}', swrText(p.minSWR))}`}</button>
+      <button type="button" class="px" data-rm="${p.id}" aria-label="${T('Remove position {0}', p.id)}">×</button></span>`).join('') : `<span class="muted">${T('No positions yet.')}</span>`;
   box.innerHTML = `<div class="holdgrid">
-    <div class="hstat"><div class="tl">Positions</div><div class="hv">${n}</div></div>
-    <div class="hstat"><div class="tl">Resonance spread</div><div class="hv">${n > 1 ? (h.resSpread / 1e6).toFixed(1) + '<small> MHz</small>' : '–'}</div>
+    <div class="hstat"><div class="tl">${T('Positions')}</div><div class="hv">${n}</div></div>
+    <div class="hstat"><div class="tl">${T('Resonance spread')}</div><div class="hv">${n > 1 ? (h.resSpread / 1e6).toFixed(1) + '<small> MHz</small>' : '–'}</div>
       <div class="small muted">${n ? `${mhz(h.resMin)}–${mhz(h.resMax)} MHz` : ''}</div></div>
-    <div class="hstat ${n && h.worstBand ? grade(h.worstBand) : ''}"><div class="tl">Worst in-band SWR</div><div class="hv">${n && h.worstBand ? swrText(h.worstBand) : '–'}</div>
-      <div class="small muted">${n && h.worstBandId ? 'position #' + h.worstBandId : ''}</div></div>
+    <div class="hstat ${n && h.worstBand ? grade(h.worstBand) : ''}"><div class="tl">${T('Worst in-band SWR')}</div><div class="hv">${n && h.worstBand ? swrText(h.worstBand) : '–'}</div>
+      <div class="small muted">${n && h.worstBandId ? T('position #{0}', h.worstBandId) : ''}</div></div>
     <div class="hctl"><div class="hstatus" id="holdStatus">${status}</div>
-      <div class="row small">steady sweeps <span class="seg" id="holdN">${seg('n', [2, 3, 4, 5], st.hold.n)}</span>
-      motion <span class="seg" id="holdSens">${seg('s', ['low', 'normal', 'high'], st.hold.sensitivity)}</span>
-      <button type="button" class="ghost small" id="holdClear" ${n ? '' : 'disabled'}>Clear</button></div></div>
+      <div class="row small">${T('steady sweeps')} <span class="seg" id="holdN">${seg('n', [2, 3, 4, 5], st.hold.n)}</span>
+      ${T('motion')} <span class="seg" id="holdSens">${seg('s', ['low', 'normal', 'high'], st.hold.sensitivity)}</span>
+      <button type="button" class="ghost small" id="holdClear" ${n ? '' : 'disabled'}>${T('Clear')}</button></div></div>
   </div>
   <div class="pchips">${chips}</div>
-  <div class="small muted">Bend or move the antenna, hold it still for a moment, repeat. Only steady positions count. Sweeps taken while it moves are rejected.</div>`;
+  <div class="small muted">${T('Bend or move the antenna, hold it still for a moment, repeat. Only steady positions count. Sweeps taken while it moves are rejected.')}</div>`;
   for (const b of box.querySelectorAll('[data-n]')) b.onclick = () => run(() => api('POST', 'api/hold', { n: Number(b.dataset.n) }));
   for (const b of box.querySelectorAll('[data-s]')) b.onclick = () => run(() => api('POST', 'api/hold', { sensitivity: b.dataset.s }));
   for (const b of box.querySelectorAll('.pmain')) b.onclick = () => { const id = Number(b.dataset.id); S.hold.highlight = S.hold.highlight === id ? 0 : id; if (S.hold.highlight && !S.hold.traces[id]) loadHoldTraces(); renderHoldPanel(); drawAll(); };
@@ -549,7 +555,7 @@ function renderAdvanced() {
   const src = savedCustom(st, 0);
   const cb = $('btnCustom');
   cb.hidden = !src;
-  if (src) cb.textContent = `Load the saved CUSTOM range ${mhzR(src.start)}–${mhzR(src.stop)} MHz`;
+  if (src) cb.textContent = T('Load the saved CUSTOM range {0}–{1} MHz', mhzR(src.start), mhzR(src.stop));
   if ($('advForm').contains(document.activeElement) || st.tune.active) return;
   $('advStart').value = String(cfg.start / 1e6);
   $('advStop').value = String(cfg.stop / 1e6);
@@ -564,7 +570,7 @@ function peDelayPs() {
   const len = parseFloat($('peLen').value) || 0, vf = parseFloat($('peVF').value) || 1;
   return len / 100 / (vf * 299792458) * 1e12;
 }
-function updatePe() { $('pePs').textContent = `= ${peDelayPs().toFixed(1)} ps one-way (active: ${S.state ? S.state.config.portExtPs.toFixed(1) : 0} ps)`; }
+function updatePe() { $('pePs').textContent = T('= {0} ps one-way (active: {1} ps)', peDelayPs().toFixed(1), S.state ? S.state.config.portExtPs.toFixed(1) : 0); }
 $('btnCustom').onclick = () => selectProfile('custom');
 $('peLen').oninput = updatePe; $('peVF').oninput = updatePe;
 $('advForm').onsubmit = (e) => {
@@ -575,7 +581,7 @@ $('advForm').onsubmit = (e) => {
       points: Number($('advPoints').value), s21: $('advS21').checked, portExtPs: peDelayPs(),
     });
     document.activeElement.blur();
-    toast('Sweep settings applied');
+    toast(T('Sweep settings applied'));
     if (S.state && !S.state.continuous && S.state.connected) await api('POST', 'api/sweep');
   });
 };
@@ -597,32 +603,32 @@ function renderDevice() {
     for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.n === st.mockAntenna));
   }
   $('devinfo').textContent = st.info
-    ? [`Driver: ${st.info.driver}${st.info.experimental ? ' (EXPERIMENTAL: written from the protocol description, not tested on real hardware)' : ''}`,
-       st.info.hostCal ? 'Calibration: done by EasyVNA Web (the device sends uncalibrated data); saved slots are kept in the data folder' : '',
-       `Port: ${st.info.port}`, `Max points per scan: ${st.info.maxPoints}`,
-       `Calibration slots: ${st.info.calSlots}`, `Firmware cal status: ${cal.raw || '(none)'}`,
-       st.info.fork ? `Fork: ${st.info.fork}` : '', st.readOnly ? 'READ-ONLY mode: cal/save/recall/profile switching disabled' : '',
-       st.deviceProfiles ? 'Device profiles (firmware `profile`):\n' + [...st.deviceProfiles.profiles, ...(st.deviceProfiles.custom ? [st.deviceProfiles.custom] : [])]
-         .map((d) => `  ${d.name.padEnd(6)} ${mhzR(d.start)}–${mhzR(d.stop)} MHz, ${d.points} pts, slot ${d.slot}${d.cal ? ', cal saved' : ''}${d.active ? ' [active]' : ''}`).join('\n') +
-         (st.deviceProfiles.boot ? `\n  boot profile: ${st.deviceProfiles.boot.name}${st.deviceProfiles.boot.ask ? ' (asks)' : ''}` : '')
-         : 'Device profiles: not supported by this firmware (using sweep + recall)',
-       `Data dir: ${st.dataDir}`, '', ...(st.info.raw || [])].filter((l) => l !== '').join('\n')
-    : (st.error || 'Not connected.') + `\nData dir: ${st.dataDir}`;
+    ? [T('Driver: {0}', st.info.driver) + (st.info.experimental ? ' ' + T('(EXPERIMENTAL: written from the protocol description, not tested on real hardware)') : ''),
+       st.info.hostCal ? T('Calibration: done by EasyVNA Web (the device sends uncalibrated data); saved slots are kept in the data folder') : '',
+       T('Port: {0}', st.info.port), T('Max points per scan: {0}', st.info.maxPoints),
+       T('Calibration slots: {0}', st.info.calSlots), T('Firmware cal status: {0}', cal.raw || T('(none)')),
+       st.info.fork ? T('Fork: {0}', st.info.fork) : '', st.readOnly ? T('READ-ONLY mode: cal/save/recall/profile switching disabled') : '',
+       st.deviceProfiles ? T('Device profiles (firmware `profile`):') + '\n' + [...st.deviceProfiles.profiles, ...(st.deviceProfiles.custom ? [st.deviceProfiles.custom] : [])]
+         .map((d) => '  ' + T('{0} {1}–{2} MHz, {3} pts, slot {4}', d.name.padEnd(6), mhzR(d.start), mhzR(d.stop), d.points, d.slot) + `${d.cal ? ', ' + T('cal saved') : ''}${d.active ? ' ' + T('[active]') : ''}`).join('\n') +
+         (st.deviceProfiles.boot ? '\n  ' + T('boot profile: {0}', st.deviceProfiles.boot.name) + (st.deviceProfiles.boot.ask ? ' ' + T('(asks)') : '') : '')
+         : T('Device profiles: not supported by this firmware (using sweep + recall)'),
+       T('Data dir: {0}', st.dataDir), '', ...(st.info.raw || [])].filter((l) => l !== '').join('\n')
+    : (st.error || T('Not connected.')) + '\n' + T('Data dir: {0}', st.dataDir);
 }
 
 // ---------- snapshots ----------
 async function loadSnaps() { S.snapshots = await api('GET', 'api/snapshots'); renderSnaps(); }
 function renderSnaps() {
   const tb = $('snapList'); tb.innerHTML = '';
-  if (!S.snapshots.length) { tb.innerHTML = '<tr><td colspan="5" class="muted">No snapshots yet. For a quick before/after use REF instead.</td></tr>'; return; }
+  if (!S.snapshots.length) { tb.innerHTML = `<tr><td colspan="5" class="muted">${T('No snapshots yet. For a quick before/after use REF instead.')}</td></tr>`; return; }
   for (const s of S.snapshots) {
     const tr = document.createElement('tr'), q = encodeURIComponent(s.name);
     tr.innerHTML = `<td>${esc(s.name)}</td><td>${new Date(s.time).toLocaleString()}</td><td>${esc(s.profile)}</td><td>${s.points}</td>
       <td class="act"><a class="btn ghost small" href="api/export?format=s1p&snapshot=${q}" download>.s1p</a>
       <a class="btn ghost small" href="api/export?format=csv&snapshot=${q}" download>CSV</a>
-      <button class="ghost small" data-a="del" type="button">Delete</button></td>`;
+      <button class="ghost small" data-a="del" type="button">${T('Delete')}</button></td>`;
     tr.querySelector('[data-a=del]').onclick = () => run(async () => {
-      if (!(await ask(`Delete snapshot "${s.name}"?`, `It is removed from ${HOST ? 'this browser' : 'the data directory'}. This cannot be undone.`, 'Delete'))) return;
+      if (!(await ask(T('Delete snapshot "{0}"?', s.name), T('It is removed from {0}. This cannot be undone.', HOST ? T('this browser') : T('the data directory')), T('Delete')))) return;
       await api('DELETE', 'api/snapshots/' + q);
     });
     tb.appendChild(tr);
@@ -632,9 +638,9 @@ $('snapForm').onsubmit = (e) => {
   e.preventDefault();
   run(async () => {
     const name = $('snapName').value.trim();
-    if (S.snapshots.some((x) => x.name === name) && !(await ask(`Replace "${name}"?`, 'A snapshot with this name exists and will be overwritten.', 'Replace'))) return;
+    if (S.snapshots.some((x) => x.name === name) && !(await ask(T('Replace "{0}"?', name), T('A snapshot with this name exists and will be overwritten.'), T('Replace')))) return;
     const r = await api('POST', 'api/snapshots', { name });
-    toast('Saved snapshot ' + r.name); $('snapName').value = '';
+    toast(T('Saved snapshot {0}', r.name)); $('snapName').value = '';
   });
 };
 
@@ -669,11 +675,11 @@ function renderFileBar() {
   box.hidden = !src;
   if (!src) { box.innerHTML = ''; return; }
   const notes = (src.notes || []).join(' · ');
-  box.innerHTML = `<span class="ftag">FILE · NOT LIVE</span><span class="fname">${esc(src.file)}</span>
-    <span class="muted">${esc(src.format)} · ${r.freq.length} points · ${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz · opened ${hhmm(src.loaded)}</span>
-    <span class="sp"></span><button type="button" class="ghost small" id="fileAnother">Open another file</button>
-    <button type="button" class="small" id="fileLive">Back to live: SWEEP</button>
-    <div class="fnote">This is the measurement stored in the file, not the NanoVNA. Verdict, plots, REF, report and sheet use it until the next sweep.${notes ? ' Read as: ' + esc(notes) + '.' : ''}</div>`;
+  box.innerHTML = `<span class="ftag">${T('FILE · NOT LIVE')}</span><span class="fname">${esc(src.file)}</span>
+    <span class="muted">${esc(src.format)} · ${T('{0} points', r.freq.length)} · ${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz · ${T('opened {0}', hhmm(src.loaded))}</span>
+    <span class="sp"></span><button type="button" class="ghost small" id="fileAnother">${T('Open another file')}</button>
+    <button type="button" class="small" id="fileLive">${T('Back to live: SWEEP')}</button>
+    <div class="fnote">${T('This is the measurement stored in the file, not the NanoVNA. Verdict, plots, REF, report and sheet use it until the next sweep.')}${notes ? ' ' + T('Read as: {0}.', esc(notes)) : ''}</div>`;
   $('fileAnother').onclick = openMeasurementFile;
   $('fileLive').onclick = () => run(() => api('POST', 'api/sweep'));
 }
@@ -682,10 +688,10 @@ function renderFileBar() {
 function openMeasurementFile() { const inp = $('fileInput'); inp.value = ''; inp.click(); }
 $('fileInput').onchange = (e) => run(async () => {
   const f = e.target.files[0]; if (!f) return;
-  if (f.size > 30e6) throw new Error(f.name + ' is too large (over 30 MB)');
+  if (f.size > 30e6) throw new Error(T('{0} is too large (over 30 MB)', f.name));
   if (S.state && S.state.tune.active) { closeTuneUI(); await api('POST', 'api/tune', { on: false }); }
   const r = await api('POST', 'api/file', { name: f.name, data: await f.text() });
-  toast(`Opened ${r.source.file}: ${r.freq.length} points`);
+  toast(T('Opened {0}: {1} points', r.source.file, r.freq.length));
 });
 $('btnOpenFile').onclick = openMeasurementFile;
 $('btnOpenFile2').onclick = openMeasurementFile;
@@ -697,19 +703,19 @@ function renderWarnings() {
 }
 
 const VICON = { good: '✓', ok: '!', bad: '✕', 'n/a': '–' };
-const VLABEL = { good: 'GOOD', ok: 'OK', bad: 'BAD', 'n/a': 'N/A' };
+const VLABEL = { good: T('GOOD'), ok: T('OK'), bad: T('BAD'), 'n/a': T('N/A') };
 function badge(v) {
-  if (suspect()) return '<span class="badge na" title="See the warning at the top: this verdict is not trustworthy">? CHECK</span>';
+  if (suspect()) return `<span class="badge na" title="${T('See the warning at the top: this verdict is not trustworthy')}">${T('? CHECK')}</span>`;
   const c = v === 'n/a' ? 'na' : v; return `<span class="badge ${c}">${VICON[v] || ''} ${VLABEL[v] || v}</span>`;
 }
 // suspect is true while an automatic warning says the measurement is not an antenna (or not calibrated).
 function suspect() { return !!(S.res && !S.res.tune && S.res.summary.warnings.some((w) => w.level !== 'info')); }
-function bandTitle(b) { return ['433', '869', '915'].includes(b.name) ? `${b.name} MHz band` : `${b.name} MHz sub-band`; }
+function bandTitle(b) { return ['433', '869', '915'].includes(b.name) ? T('{0} MHz band', b.name) : T('{0} MHz sub-band', b.name); }
 
 function renderVerdict() {
   const r = S.res, box = $('verdict');
   if (!r) {
-    box.innerHTML = '<div class="empty">Pick a profile above. Each tap runs one sweep.<br>No NanoVNA here? <button type="button" class="ghost small" id="emptyOpen">Open a measurement file</button> <span class="small">(.s1p, .s2p or CSV)</span></div>';
+    box.innerHTML = `<div class="empty">${T('Pick a profile above. Each tap runs one sweep.')}<br>${T('No NanoVNA here?')} <button type="button" class="ghost small" id="emptyOpen">${T('Open a measurement file')}</button> <span class="small">${T('(.s1p, .s2p or CSV)')}</span></div>`;
     $('emptyOpen').onclick = openMeasurementFile;
     return;
   }
@@ -717,9 +723,9 @@ function renderVerdict() {
   const sm = r.summary;
   let html;
   if (r.config.identify) html = identifyCard(r);
-  else if (!sm.bands.length) html = `<div class="vcard na wide"><div class="vtitle"><h3>Custom sweep</h3><span class="range">${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz</span></div>
-      <div class="vmain"><div class="stat"><div class="v">${swrText(sm.minSWR)}</div><div class="l">best SWR @ ${mhz(sm.minSWRFreq)} MHz</div></div>
-      <div class="stat"><div class="v">${sm.mlAtMin.toFixed(2)}<small> dB</small></div><div class="l">mismatch loss</div></div></div>${dipTable(sm.dips)}</div>`;
+  else if (!sm.bands.length) html = `<div class="vcard na wide"><div class="vtitle"><h3>${T('Custom sweep')}</h3><span class="range">${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz</span></div>
+      <div class="vmain"><div class="stat"><div class="v">${swrText(sm.minSWR)}</div><div class="l">${T('best SWR @ {0} MHz', mhz(sm.minSWRFreq))}</div></div>
+      <div class="stat"><div class="v">${sm.mlAtMin.toFixed(2)}<small> dB</small></div><div class="l">${T('mismatch loss')}</div></div></div>${dipTable(sm.dips)}</div>`;
   else html = sm.bands.map((b, i) => bandCard(r, b, i === 0)).join('');
   box.innerHTML = refRow(r) + html + (r.config.identify ? '' : accBar(r));
   bindAccBar();
@@ -728,10 +734,10 @@ function renderVerdict() {
 
 function refRow(r) {
   const d = r.ref; if (!d) return '';
-  const parts = [`<span class="muted">vs REF ${d.refFile ? esc(d.refFile) : hhmm(d.refTime)}</span>`];
+  const parts = [`<span class="muted">${T('vs REF {0}', d.refFile ? esc(d.refFile) : hhmm(d.refTime))}</span>`];
   if (d.df != null) parts.push(`<span>Δf <span class="big">${sgn(d.df / 1e6, 2)}</span> MHz <span class="muted">(${mhz(d.refDipFreq)} → ${mhz(d.dipFreq)})</span></span>`);
-  parts.push(`<span>ΔSWR @ ${mhzR(d.at)} MHz <b>${sgn(d.dswr, 2)}</b> <span class="muted">(${swrText(d.refSWR)} → ${swrText(d.swr)})</span></span>`);
-  if (d.dBandWorst != null) parts.push(`<span>band worst <b>${sgn(d.dBandWorst, 2)}</b></span>`);
+  parts.push(`<span>${T('ΔSWR @ {0} MHz', mhzR(d.at))} <b>${sgn(d.dswr, 2)}</b> <span class="muted">(${swrText(d.refSWR)} → ${swrText(d.swr)})</span></span>`);
+  if (d.dBandWorst != null) parts.push(`<span>${T('band worst')} <b>${sgn(d.dBandWorst, 2)}</b></span>`);
   return `<div class="refrow">${parts.join('')}${effectLine(d)}</div>`;
 }
 
@@ -739,36 +745,36 @@ function refRow(r) {
 // dip of a WIDE / SURVEY sweep): "433: +3.1 MHz · 869: +12.4 MHz, SWR 1.8→1.3".
 function effectLine(d) {
   if (!d || !d.bands || !d.bands.length) return '';
-  return `<div class="effect"><span class="muted">Per band vs REF:</span> ${d.bands.map((e) => `<span class="echip">${esc(e.text)}</span>`).join(' ')}</div>`;
+  return `<div class="effect"><span class="muted">${T('Per band vs REF:')}</span> ${d.bands.map((e) => `<span class="echip">${esc(e.text)}</span>`).join(' ')}</div>`;
 }
 function edgeHint(r) {
   const sm = r.summary, n = r.freq.length;
-  if (sm.minSWRIndex === 0) return `Lowest SWR is at the low edge (${mhz(r.freq[0], 1)} MHz): the resonance is below this range. Try Find.`;
-  if (sm.minSWRIndex === n - 1) return `Lowest SWR is at the high edge (${mhz(r.freq[n - 1], 1)} MHz): the resonance is above this range. Try Find.`;
-  return 'No clear resonance dip in this sweep.';
+  if (sm.minSWRIndex === 0) return T('Lowest SWR is at the low edge ({0} MHz): the resonance is below this range. Try Find.', mhz(r.freq[0], 1));
+  if (sm.minSWRIndex === n - 1) return T('Lowest SWR is at the high edge ({0} MHz): the resonance is above this range. Try Find.', mhz(r.freq[n - 1], 1));
+  return T('No clear resonance dip in this sweep.');
 }
 function bandCard(r, b, primary) {
   const band = b.band, v = suspect() || b.verdict === 'n/a' ? 'na' : b.verdict, ref = band.ref || (band.lo + band.hi) / 2;
   let res;
   if (b.dipFreq != null) {
-    const pos = b.dipEdgeOffset === 0 ? 'inside the band' : `${Math.abs(b.dipEdgeOffset / 1e6).toFixed(1)} MHz ${b.dipEdgeOffset < 0 ? 'below' : 'above'} the band`;
+    const pos = b.dipEdgeOffset === 0 ? T('inside the band') : b.dipEdgeOffset < 0 ? T('{0} MHz below the band', Math.abs(b.dipEdgeOffset / 1e6).toFixed(1)) : T('{0} MHz above the band', Math.abs(b.dipEdgeOffset / 1e6).toFixed(1));
     const q = primary && r.summary.q ? ` · Q ≈ ${r.summary.q.toFixed(0)}` : '';
-    res = `Resonance <b>${mhz(b.dipFreq)} MHz</b> (SWR ${swrText(b.dipSWR)}): ${pos}, ${sgn(b.dipOffset / 1e6)} MHz from ${band.ref ? 'reference' : 'centre'} ${mhzR(ref)} MHz${q}.`;
+    res = T('Resonance <b>{0} MHz</b> (SWR {1}): {2}, {3} MHz from {4}{5}.', mhz(b.dipFreq), swrText(b.dipSWR), pos, sgn(b.dipOffset / 1e6), band.ref ? T('reference {0} MHz', mhzR(ref)) : T('centre {0} MHz', mhzR(ref)), q);
   } else res = edgeHint(r);
-  const cov = b.covered ? '' : '<div class="vline" style="color:var(--warn-ink)">! The sweep does not cover the whole band.</div>';
+  const cov = b.covered ? '' : '<div class="vline" style="color:var(--warn-ink)">' + T('! The sweep does not cover the whole band.') + '</div>';
   // Outside the band but still covered at the limit: the trim is optional.
-  const advice = primary && b.dipAdvice && b.dipEdgeOffset !== 0 ? `<div class="advice">${b.verdict === 'good' || b.verdict === 'ok' ? `The band is covered at SWR &lt; ${fmtL(b.limit || 2)}: trimming is optional. ` : ''}${esc(b.dipAdvice)}</div>` : '';
+  const advice = primary && b.dipAdvice && b.dipEdgeOffset !== 0 ? `<div class="advice">${b.verdict === 'good' || b.verdict === 'ok' ? T('The band is covered at SWR &lt; {0}: trimming is optional.', fmtL(b.limit || 2)) + ' ' : ''}${esc(b.dipAdvice)}</div>` : '';
   return `<div class="vcard ${v} wide ${primary ? '' : 'compact'}">
     <div class="vtitle"><h3>${bandTitle(band)}</h3><span class="range">${mhz(band.lo, 2)}–${mhz(band.hi, 2)} MHz</span>${badge(b.verdict)}</div>
     <div class="vmain">
-      <div class="stat"><div class="v">${swrText(b.worstSWR)}</div><div class="l">worst SWR in band @ ${mhz(b.worstSWRFreq)} MHz</div></div>
-      <div class="stat"><div class="v">${b.worstML.toFixed(2)}<small> dB</small></div><div class="l">mismatch loss at worst</div></div>
-      <div class="stat"><div class="v">${b.worstRL.toFixed(1)}<small> dB</small></div><div class="l">return loss, worst</div></div>
-      <div class="stat"><div class="v">${swrText(b.bestSWR)}</div><div class="l">best SWR in band</div></div>
-      ${b.zRefR != null ? `<div class="stat"><div class="v">${zStat(b.zRefR, b.zRefX)}</div><div class="l">impedance @ ${mhz(ref)} MHz</div></div>` : ''}
-      ${primary ? `<div class="stat"><div class="v">${(b.pctBelowLimit != null ? b.pctBelowLimit : b.pctBelow2).toFixed(0)}<small> %</small></div><div class="l">of band with SWR &lt; ${fmtL(b.limit || 2)}</div></div>` : ''}
+      <div class="stat"><div class="v">${swrText(b.worstSWR)}</div><div class="l">${T('worst SWR in band @ {0} MHz', mhz(b.worstSWRFreq))}</div></div>
+      <div class="stat"><div class="v">${b.worstML.toFixed(2)}<small> dB</small></div><div class="l">${T('mismatch loss at worst')}</div></div>
+      <div class="stat"><div class="v">${b.worstRL.toFixed(1)}<small> dB</small></div><div class="l">${T('return loss, worst')}</div></div>
+      <div class="stat"><div class="v">${swrText(b.bestSWR)}</div><div class="l">${T('best SWR in band')}</div></div>
+      ${b.zRefR != null ? `<div class="stat"><div class="v">${zStat(b.zRefR, b.zRefX)}</div><div class="l">${T('impedance @ {0} MHz', mhz(ref))}</div></div>` : ''}
+      ${primary ? `<div class="stat"><div class="v">${(b.pctBelowLimit != null ? b.pctBelowLimit : b.pctBelow2).toFixed(0)}<small> %</small></div><div class="l">${T('of band with SWR &lt; {0}', fmtL(b.limit || 2))}</div></div>` : ''}
     </div>
-    <div class="vline">${res}</div>${cov}${advice}${suspect() && primary ? '<div class="vline" style="color:var(--warn-ink)"><b>! Not trustworthy:</b> see the warning at the top of the page.</div>' : ''}</div>`;
+    <div class="vline">${res}</div>${cov}${advice}${suspect() && primary ? '<div class="vline" style="color:var(--warn-ink)">' + T('<b>! Not trustworthy:</b> see the warning at the top of the page.') + '</div>' : ''}</div>`;
 }
 // zStat is an impedance for a stat tile: "49.8 − j3.9 Ω" with a smaller unit.
 function zStat(r, x) {
@@ -776,23 +782,23 @@ function zStat(r, x) {
   return `${big(r)}<small> ${x < 0 ? '−' : '+'} j</small>${big(Math.abs(x))}<small> Ω</small>`;
 }
 function dipTable(dips) {
-  if (!dips.length) return '<div class="vline">No clear resonance (needs ≥ 3 dB return loss and 3 dB prominence).</div>';
+  if (!dips.length) return `<div class="vline">${T('No clear resonance (needs ≥ 3 dB return loss and 3 dB prominence).')}</div>`;
   const rows = dips.map((d, i) => `<tr class="click" data-idx="${d.index}">
     <td>${i + 1}</td><td><b>${mhz(d.freq)}</b></td><td>${swrText(d.swr)}</td><td>${d.ml.toFixed(2)} dB</td><td class="hide-sm">${d.rl.toFixed(1)} dB</td>
     <td class="hide-sm">${fmtZ(d.r, d.x)}</td><td class="hide-sm">${d.bw2.found ? (d.bw2.width / 1e6).toFixed(1) + ' MHz' : '–'}</td><td class="hide-sm">${d.q ? d.q.toFixed(0) : '–'}</td>
-    <td>${d.inBand ? `<span style="color:var(--good-ink)">✓ in ${esc(d.band)} band.</span> ` : ''}${esc(d.inBand ? d.advice.replace(/^In the .*? band\s*\([^)]*\)\.\s*/, '') : d.advice)}</td></tr>`).join('');
-  return `<table class="dips"><thead><tr><th>#</th><th>MHz</th><th>SWR</th><th>ML</th><th class="hide-sm">RL</th><th class="hide-sm">Z</th><th class="hide-sm">BW SWR&lt;2</th><th class="hide-sm">Q</th><th>Nearest LoRa band</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <td>${d.inBand ? `<span style="color:var(--good-ink)">${T('✓ in {0} band.', esc(d.band))}</span> ` : ''}${esc(d.inBand ? d.advice.replace(/^(?:In the .*? band|Dans la bande \S+)\s*\([^)]*\)\.\s*/, '') : d.advice)}</td></tr>`).join('');
+  return `<table class="dips"><thead><tr><th>#</th><th>MHz</th><th>${T('SWR')}</th><th>${T('ML')}</th><th class="hide-sm">RL</th><th class="hide-sm">Z</th><th class="hide-sm">${T('BW SWR&lt;2')}</th><th class="hide-sm">Q</th><th>${T('Nearest LoRa band')}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function identifyCard(r) {
   const sm = r.summary, nd = sm.dips.length;
-  const chips = sm.bands.map((b) => `<span class="chip">${badge(b.verdict)} ${esc(b.band.name)} MHz: worst SWR ${swrText(b.worstSWR)}</span>`).join('');
+  const chips = sm.bands.map((b) => `<span class="chip">${badge(b.verdict)} ${T('{0} MHz: worst SWR {1}', esc(b.band.name), swrText(b.worstSWR))}</span>`).join('');
   return `<div class="vcard na wide">
-    <div class="vtitle"><h3>Antenna identification</h3><span class="range">${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz</span></div>
-    <div class="vmain"><div class="stat"><div class="v">${nd}</div><div class="l">resonance${nd === 1 ? '' : 's'} found</div></div>
-    <div class="stat"><div class="v">${swrText(sm.minSWR)}</div><div class="l">best SWR @ ${mhz(sm.minSWRFreq)} MHz</div></div>
-    <div class="stat"><div class="v">${sm.mlAtMin.toFixed(2)}<small> dB</small></div><div class="l">mismatch loss there</div></div></div>
+    <div class="vtitle"><h3>${T('Antenna identification')}</h3><span class="range">${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz</span></div>
+    <div class="vmain"><div class="stat"><div class="v">${nd}</div><div class="l">${nd === 1 ? T('resonance found') : T('resonances found')}</div></div>
+    <div class="stat"><div class="v">${swrText(sm.minSWR)}</div><div class="l">${T('best SWR @ {0} MHz', mhz(sm.minSWRFreq))}</div></div>
+    <div class="stat"><div class="v">${sm.mlAtMin.toFixed(2)}<small> dB</small></div><div class="l">${T('mismatch loss there')}</div></div></div>
     ${dipTable(sm.dips)}<div class="bandchips">${chips}</div>
-    <div class="vline muted small">Trim hints assume a length-tuned monopole, dipole or whip: resonance below the band means the radiator is too long.</div></div>`;
+    <div class="vline muted small">${T('Trim hints assume a length-tuned monopole, dipole or whip: resonance below the band means the radiator is too long.')}</div></div>`;
 }
 
 // ---------- drawing ----------
@@ -822,7 +828,7 @@ function drawLine(cv, o) {
   const pad = { l: 46, r: 14, t: 18, b: 26 };
   const x0 = pad.l, x1 = w - pad.r, y0 = pad.t, y1 = h - pad.b;
   ctx.font = '11px system-ui, sans-serif';
-  if (!r) { ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.fillText('No sweep yet', w / 2, h / 2); cv._map = null; return; }
+  if (!r) { ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.fillText(T('No sweep yet'), w / 2, h / 2); cv._map = null; return; }
   const xmin = r.freq[0], xmax = r.freq[r.freq.length - 1];
   const fx = (f) => x0 + (f - xmin) / (xmax - xmin) * (x1 - x0);
   const fy = (v) => y1 - (v - o.ymin) / (o.ymax - o.ymin) * (y1 - y0);
@@ -931,20 +937,20 @@ function drawSWR() {
   const hl = r && r.hold, holdOK = !!(hl && hl.envMin && hl.envMin.length === r.freq.length);
   const mu = r && r.multi, multiOK = !holdOK && !!(mu && mu.envMin && mu.envMin.length === r.freq.length);
   const hiTrace = hl && S.hold.highlight && S.hold.traces[S.hold.highlight];
-  const ys = r ? [{ y: r.derived.swr, color: css('--series1'), label: 'SWR' }] : [];
+  const ys = r ? [{ y: r.derived.swr, color: css('--series1'), label: T('SWR') }] : [];
   if (hiTrace && hiTrace.length === r.freq.length) ys.unshift({ y: hiTrace, color: '#1baf7a', label: '#' + S.hold.highlight, width: 3 });
   drawLine($('swrPlot'), {
     ys,
     ymin: 1, ymax: m, yticks: swrTicks(m), yfmt: (t) => String(t),
-    hlines: [{ y: goodLim(l), label: 'SWR ' + +goodLim(l).toFixed(2) }, { y: l, label: 'SWR ' + +l.toFixed(2) }],
+    hlines: [{ y: goodLim(l), label: T('SWR {0}', +goodLim(l).toFixed(2)) }, { y: l, label: T('SWR {0}', +l.toFixed(2)) }],
     ref: (rr) => rr.derived.swr, dips: (d) => d.swr, envelope: holdOK ? { min: hl.envMin, max: hl.envMax } : multiOK ? { min: mu.envMin, max: mu.envMax } : null,
   });
-  $('legend').innerHTML = `<span><i style="border-color:var(--series1)"></i>${r && r.source ? 'File ' + esc(r.source.file) : r && r.multi ? `Measure ×${r.multi.n}: vector average` : 'Live'}${r && r.avgN > 1 && !r.multi ? ` (avg ${r.avgN})` : ''}</span>` +
+  $('legend').innerHTML = `<span><i style="border-color:var(--series1)"></i>${r && r.source ? T('File {0}', esc(r.source.file)) : r && r.multi ? T('Measure ×{0}: vector average', r.multi.n) : T('Live')}${r && r.avgN > 1 && !r.multi ? ' ' + T('(avg {0})', r.avgN) : ''}</span>` +
     (S.ref ? `<span><i class="dash" style="border-color:var(--series2)"></i>${esc(S.refName)}</span>` : '') +
-    (holdOK ? `<span class="band"><i style="background:var(--band2)"></i>HOLD: ${hl.positions} steady position${hl.positions === 1 ? '' : 's'}</span>` : '') +
-    (hiTrace ? `<span><i style="border-color:#1baf7a"></i>position #${S.hold.highlight}</span>` : '') +
-    (multiOK ? `<span class="band"><i style="background:var(--band2)"></i>×${mu.n}: min / max of the sweeps</span>` : '') +
-    `<span class="band"><i></i>Band</span>`;
+    (holdOK ? `<span class="band"><i style="background:var(--band2)"></i>${hl.positions === 1 ? T('HOLD: {0} steady position', hl.positions) : T('HOLD: {0} steady positions', hl.positions)}</span>` : '') +
+    (hiTrace ? `<span><i style="border-color:#1baf7a"></i>${T('position #{0}', S.hold.highlight)}</span>` : '') +
+    (multiOK ? `<span class="band"><i style="background:var(--band2)"></i>${T('×{0}: min / max of the sweeps', mu.n)}</span>` : '') +
+    `<span class="band"><i></i>${T('Band')}</span>`;
   updateScaleButtons();
 }
 function drawRL() {
@@ -954,7 +960,7 @@ function drawRL() {
   drawLine($('rlPlot'), {
     ys: r ? [{ y: r.derived.s11dB, color: css('--series1'), label: 'S11' }] : [],
     ymin: lo, ymax: 0, yticks: niceTicks(lo, 0, 6), yfmt: (t) => t + ' dB',
-    hlines: [{ y: -rlOf(l), label: `SWR ${+l.toFixed(2)} (RL ${rlOf(l).toFixed(1)} dB)` }, { y: -rlOf(goodLim(l)), label: `SWR ${+goodLim(l).toFixed(2)} (RL ${rlOf(goodLim(l)).toFixed(1)} dB)` }],
+    hlines: [{ y: -rlOf(l), label: T('SWR {0} (RL {1} dB)', +l.toFixed(2), rlOf(l).toFixed(1)) }, { y: -rlOf(goodLim(l)), label: T('SWR {0} (RL {1} dB)', +goodLim(l).toFixed(2), rlOf(goodLim(l)).toFixed(1)) }],
     ref: (rr) => rr.derived.s11dB, dips: (d) => -d.rl,
   });
 }
@@ -994,7 +1000,7 @@ function drawSmith() {
     const den = x * x + 1, [lx, ly] = px((x * x - 1) / den * 1.07, s * 2 * x / den * 1.07);
     ctx.textBaseline = 'middle'; ctx.fillText((s > 0 ? '+j' : '−j') + x * 50, lx, ly);
   }
-  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText('SWR 2', cx + R / 3 * 0.72 + 3, cy - R / 3 * 0.72);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(T('SWR {0}', 2), cx + R / 3 * 0.72 + 3, cy - R / 3 * 0.72);
   const r = S.res; if (!r) return;
   const trace = (res, color, width, dash) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.beginPath();
@@ -1019,21 +1025,21 @@ function drawSmith() {
     ctx.fillStyle = C.ink2; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(mhz(r.freq[ci]) + ' MHz', Math.min(x + 9, w - 70), y);
   }
   ctx.fillStyle = C.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText(bands.length ? 'Thick segments: inside ' + bands.map((b) => b.name).join(', ') + ' MHz' : '', 8, 6);
+  ctx.fillText(bands.length ? T('Thick segments: inside {0} MHz', bands.map((b) => b.name).join(', ')) : '', 8, 6);
   cv._smith = { cx, cy, R };
 }
 function renderReadout() {
   const r = S.res, el = $('readout');
-  if (!r || S.cursorIdx == null) { el.innerHTML = '<span class="muted">Hover or tap a plot to read values. Arrow keys move the cursor.</span>'; return; }
+  if (!r || S.cursorIdx == null) { el.innerHTML = `<span class="muted">${T('Hover or tap a plot to read values. Arrow keys move the cursor.')}</span>`; return; }
   const i = S.cursorIdx, d = r.derived, f = r.freq[i];
-  const parts = [`<span>Cursor <b>${mhz(f, 3)} MHz</b></span>`, `<span>SWR <b>${swrText(d.swr[i])}</b></span>`,
-    `<span>Mismatch loss <b>${d.ml[i].toFixed(2)} dB</b></span>`, `<span>Return loss <b>${d.rl[i].toFixed(1)} dB</b></span>`,
+  const parts = [`<span>${T('Cursor')} <b>${mhz(f, 3)} MHz</b></span>`, `<span>${T('SWR')} <b>${swrText(d.swr[i])}</b></span>`,
+    `<span>${T('Mismatch loss')} <b>${d.ml[i].toFixed(2)} dB</b></span>`, `<span>${T('Return loss')} <b>${d.rl[i].toFixed(1)} dB</b></span>`,
     `<span>|Γ| <b>${d.gammaMag[i].toFixed(3)}</b></span>`, `<span>Z <b>${fmtZ(d.r[i], d.x[i])}</b> (${d.x[i] >= 0 ? 'L' : 'C'} ${fmtLC(d.x[i], f)})</span>`];
   if (d.s21dB) parts.push(`<span>S21 <b>${d.s21dB[i].toFixed(1)} dB</b></span>`);
-  if (r.hold && r.hold.envMin && r.hold.envMin.length === r.freq.length) parts.push(`<span>HOLD <b>${swrText(r.hold.envMin[i])}–${swrText(r.hold.envMax[i])}</b></span>`);
+  if (r.hold && r.hold.envMin && r.hold.envMin.length === r.freq.length) parts.push(`<span>${T('HOLD')} <b>${swrText(r.hold.envMin[i])}–${swrText(r.hold.envMax[i])}</b></span>`);
   if (S.ref) {
     const j = nearestIdx(S.ref.freq, f);
-    if (Math.abs(S.ref.freq[j] - f) < (r.freq[1] - r.freq[0]) * 2) parts.push(`<span style="color:var(--ink2)">REF SWR <b>${swrText(S.ref.derived.swr[j])}</b></span>`);
+    if (Math.abs(S.ref.freq[j] - f) < (r.freq[1] - r.freq[0]) * 2) parts.push(`<span style="color:var(--ink2)">${T('REF SWR')} <b>${swrText(S.ref.derived.swr[j])}</b></span>`);
   }
   el.innerHTML = parts.join('');
 }
@@ -1063,14 +1069,14 @@ function printInfo() {
   if (!st) return '';
   const cal = st.cal.status, parts = [];
   parts.push(`<b>${esc(p ? p.label + (p.identify ? '' : ' MHz') : st.config.profile)}</b> ${mhzR(st.config.start)}–${mhzR(st.config.stop)} MHz`);
-  if (r && r.source) parts.push(`<b>file ${esc(r.source.file)} (not live)</b>, ${r.freq.length} points, ${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz`);
-  else if (r) parts.push(`${r.freq.length} points, swept ${new Date(r.time).toLocaleString()}${r.avgN > 1 ? `, average of ${r.avgN}` : ''}`);
-  parts.push('calibration ' + (!st.connected ? 'unknown' : !cal.known ? 'not reported' : cal.applied ? 'ON' : 'OFF') +
+  if (r && r.source) parts.push(`<b>${T('file {0} (not live)', esc(r.source.file))}</b>, ${T('{0} points', r.freq.length)}, ${mhzR(r.freq[0])}–${mhzR(r.freq[r.freq.length - 1])} MHz`);
+  else if (r) parts.push(T('{0} points, swept {1}', r.freq.length, new Date(r.time).toLocaleString()) + (r.avgN > 1 ? T(', average of {0}', r.avgN) : ''));
+  parts.push(T('calibration {0}', !st.connected ? T('unknown') : !cal.known ? T('not reported') : cal.applied ? 'ON' : 'OFF') +
     (st.cal.active ? ` (${esc(st.cal.active.source)})` : ''));
-  if (st.info) parts.push(`${esc(st.info.model)} fw ${esc(st.info.version)}${st.info.mock ? ' (simulated)' : ''}`);
-  if (S.ref) parts.push(esc(S.refName) + ' shown dashed');
-  if (st.hold.on) parts.push(`HOLD: ${st.hold.positions} position(s)`);
-  parts.push('printed ' + new Date().toLocaleString());
+  if (st.info) parts.push(`${esc(st.info.model)} fw ${esc(st.info.version)}${st.info.mock ? ' ' + T('(simulated)') : ''}`);
+  if (S.ref) parts.push(T('{0} shown dashed', esc(S.refName)));
+  if (st.hold.on) parts.push(T('HOLD: {0} position(s)', st.hold.positions));
+  parts.push(T('printed {0}', new Date().toLocaleString()));
   return parts.join(' · ');
 }
 function preparePrint() {
@@ -1177,12 +1183,12 @@ function renderTune() {
   const chips = LORA_TARGETS.filter((f) => f >= pr[0] && f <= pr[1]);
   const key = chips.join(',') + '|' + t.target;
   if (tg.dataset.key !== key) {
-    tg.dataset.key = key; tg.innerHTML = '<span class="muted small">Target</span>';
+    tg.dataset.key = key; tg.innerHTML = `<span class="muted small">${T('Target')}</span>`;
     for (const f of chips) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = mhzR(f);
       b.setAttribute('aria-pressed', String(Math.abs(f - t.target) < 1)); b.onclick = () => setTarget(f); tg.appendChild(b);
     }
-    const inp = document.createElement('input'); inp.type = 'number'; inp.step = '0.001'; inp.placeholder = 'other MHz'; inp.title = 'Other target (MHz), Enter to apply';
+    const inp = document.createElement('input'); inp.type = 'number'; inp.step = '0.001'; inp.placeholder = T('other MHz'); inp.title = T('Other target (MHz), Enter to apply');
     if (!chips.some((f) => Math.abs(f - t.target) < 1)) inp.value = mhzR(t.target);
     inp.onchange = () => { const v = parseFloat(inp.value); if (v > 0) setTarget(Math.round(v * 1e6)); };
     tg.appendChild(inp);
@@ -1190,17 +1196,17 @@ function renderTune() {
   const r = S.res, ti = r && r.tune;
   const cell = $('tDirCell');
   cell.className = 'tcell dir';
-  if (!ti) { $('tRes').textContent = '…'; $('tOff').textContent = ''; $('tDir').textContent = 'measuring'; return; }
+  if (!ti) { $('tRes').textContent = '…'; $('tOff').textContent = ''; $('tDir').textContent = T('measuring'); return; }
   $('tRes').innerHTML = ti.found ? `${(ti.resFreq / 1e6).toFixed(2)}<small> MHz</small>` : '–';
-  $('tOffLbl').textContent = `Offset to ${mhzR(ti.target)} MHz`;
-  const arrows = { shorten: '▼ SHORTEN', lengthen: '▲ LENGTHEN', ok: '✓ ON TARGET', unknown: 'no resonance in view' };
+  $('tOffLbl').textContent = T('Offset to {0} MHz', mhzR(ti.target));
+  const arrows = { shorten: T('▼ SHORTEN'), lengthen: T('▲ LENGTHEN'), ok: T('✓ ON TARGET'), unknown: T('no resonance in view') };
   if (ti.found) $('tOff').innerHTML = `${sgn(ti.offset / 1e6, 2)}<small> MHz</small>`;
-  else $('tOff').innerHTML = ti.edgeLow ? '<small>below window</small>' : ti.edgeHigh ? '<small>above window</small>' : '–';
+  else $('tOff').innerHTML = ti.edgeLow ? `<small>${T('below window')}</small>` : ti.edgeHigh ? `<small>${T('above window')}</small>` : '–';
   let dirSub = '';
   if (ti.direction === 'shorten') {
     const lc = liveCut();
-    dirSub = '<small> too long</small>' + (lc.cut > 0.15 ? `<small class="tcut">${lc.cautious ? `first cut ${lc.first.toFixed(1)} mm (of ~${lc.cut.toFixed(1)})` : `cut ${lc.cut.toFixed(1)} mm`}</small>` : '');
-  } else if (ti.direction === 'lengthen') dirSub = '<small> too short</small><small class="tcut">do not cut: cutting makes it worse</small>';
+    dirSub = `<small> ${T('too long')}</small>` + (lc.cut > 0.15 ? `<small class="tcut">${lc.cautious ? T('first cut {0} mm (of ~{1})', lc.first.toFixed(1), lc.cut.toFixed(1)) : T('cut {0} mm', lc.cut.toFixed(1))}</small>` : '');
+  } else if (ti.direction === 'lengthen') dirSub = `<small> ${T('too short')}</small><small class="tcut">${T('do not cut: cutting makes it worse')}</small>`;
   $('tDir').innerHTML = esc(arrows[ti.direction]) + dirSub;
   cell.classList.add(ti.direction);
   $('tSwrCell').className = 'ts ' + grade(ti.swrAtTarget, ti.limit || lim());
@@ -1218,10 +1224,10 @@ function renderTune() {
 // limit, with how much margin).
 function tuneAccept(ti) {
   const w = ti.accept, m = ti.margin; if (!w) return '';
-  const aim = `<span>aim <b>± ${mhz2(ti.aimHz)} MHz</b>${w.mode === 'auto' ? ' (fine tuning aim)' : ''}</span>`;
-  let acc = `<span>acceptance: ${esc(w.text)}</span>`;
-  if (m && m.ok) acc += m.covered ? `<span class="good">band covered at SWR &lt; ${fmtL(w.limit)} · margin used ${Math.round(m.usedPct)} %</span>` : `<span class="badtxt">band not covered at SWR &lt; ${fmtL(w.limit)}</span>`;
-  else if (m) acc += '<span class="muted">no SWR region below the limit in view</span>';
+  const aim = `<span>${T('aim')} <b>± ${mhz2(ti.aimHz)} MHz</b>${w.mode === 'auto' ? ' ' + T('(fine tuning aim)') : ''}</span>`;
+  let acc = `<span>${T('acceptance: {0}', esc(w.text))}</span>`;
+  if (m && m.ok) acc += m.covered ? `<span class="good">${T('band covered at SWR &lt; {0} · margin used {1} %', fmtL(w.limit), Math.round(m.usedPct))}</span>` : `<span class="badtxt">${T('band not covered at SWR &lt; {0}', fmtL(w.limit))}</span>`;
+  else if (m) acc += `<span class="muted">${T('no SWR region below the limit in view')}</span>`;
   return aim + acc;
 }
 function setTarget(f) {
@@ -1234,10 +1240,10 @@ function drawTunePlot() {
   const r = S.res; if (!r || !r.tune) return;
   const m = Math.max(3, Math.min(10, Math.ceil(Math.max(...r.derived.swr.filter((v) => v < 20)) || 3)));
   drawLine($('tunePlot'), {
-    ys: [{ y: r.derived.swr, color: css('--series1'), label: 'SWR', width: 2.5 }],
+    ys: [{ y: r.derived.swr, color: css('--series1'), label: T('SWR'), width: 2.5 }],
     ymin: 1, ymax: Math.min(m, 10), yticks: swrTicks(Math.min(m, 10)), yfmt: String,
-    hlines: [{ y: 1.5, label: 'SWR 1.5' }, { y: 2, label: 'SWR 2' }],
-    ref: (rr) => rr.derived.swr, vline: { f: r.tune.target, label: 'target ' + mhzR(r.tune.target) }, noCursor: true, noBandLabels: true,
+    hlines: [{ y: 1.5, label: T('SWR {0}', 1.5) }, { y: 2, label: T('SWR {0}', 2) }],
+    ref: (rr) => rr.derived.swr, vline: { f: r.tune.target, label: T('target {0}', mhzR(r.tune.target)) }, noCursor: true, noBandLabels: true,
   });
 }
 
@@ -1250,7 +1256,7 @@ function toneOn() {
     gain.gain.setTargetAtTime(0.06, ac.currentTime, 0.05);
     S.tone = { ac, osc, gain };
     if (S.res && S.res.tune) toneUpdate(S.res.tune.swrAtTarget);
-  } catch (e) { toast('Audio not available: ' + e.message, { err: true }); }
+  } catch (e) { toast(T('Audio not available: {0}', e.message), { err: true }); }
   $('tuneTone').setAttribute('aria-pressed', String(!!S.tone));
 }
 function toneOff() {
@@ -1278,18 +1284,18 @@ function renderTrim(force) {
   if (!force && key === S.trimKey) return;
   S.trimKey = key;
   const others = S.trimList.filter((x) => !t || x.name !== t.name);
-  const switcher = others.length ? `<label class="small">Switch antenna <select id="trimSwitch"><option value="">–</option>${others.map((x) => `<option>${esc(x.name)}</option>`).join('')}</select></label>` : '';
+  const switcher = others.length ? `<label class="small">${T('Switch antenna')} <select id="trimSwitch"><option value="">–</option>${others.map((x) => `<option>${esc(x.name)}</option>`).join('')}</select></label>` : '';
   if (!t || !t.entries.length) {
-    const defName = t ? t.name : 'antenna-' + new Date().toISOString().slice(5, 10);
-    box.innerHTML = `<h3>Trim calculator</h3>
-      <div class="cutnote">Measure the radiating element once, enter its length and tap <b>Start</b>. EasyVNA Web predicts the cut and learns this antenna's MHz/mm from every cut you log.</div>
-      <div class="row"><input id="trimName" class="wide" value="${esc(defName)}" maxlength="80" aria-label="Antenna name">
-      <input id="trimLen" type="number" step="0.1" min="1" placeholder="length mm" aria-label="Element length in mm">
-      <button id="trimStart" class="primary bigbtn" type="button">Start</button></div><div class="row" style="margin-top:8px">${switcher}</div>`;
+    const defName = t ? t.name : T('antenna-{0}', new Date().toISOString().slice(5, 10));
+    box.innerHTML = `<h3>${T('Trim calculator')}</h3>
+      <div class="cutnote">${T('Measure the radiating element once, enter its length and tap <b>Start</b>. EasyVNA Web predicts the cut and learns this antenna\'s MHz/mm from every cut you log.')}</div>
+      <div class="row"><input id="trimName" class="wide" value="${esc(defName)}" maxlength="80" aria-label="${T('Antenna name')}">
+      <input id="trimLen" type="number" step="0.1" min="1" placeholder="${T('length mm')}" aria-label="${T('Element length in mm')}">
+      <button id="trimStart" class="primary bigbtn" type="button">${T('Start')}</button></div><div class="row" style="margin-top:8px">${switcher}</div>`;
     $('trimStart').onclick = () => run(async () => {
       const name = $('trimName').value.trim(), len = parseFloat($('trimLen').value);
-      if (!name) throw new Error('give the antenna a name');
-      if (!(len > 0)) throw new Error('enter the element length in mm');
+      if (!name) throw new Error(T('give the antenna a name'));
+      if (!(len > 0)) throw new Error(T('enter the element length in mm'));
       S.trim = await api('POST', `api/trim/${encodeURIComponent(name)}/log`, { target: tgt, lengthMm: len });
       await loadTrimList(); renderTrim(true);
     });
@@ -1300,30 +1306,30 @@ function renderTrim(force) {
     const cut = lc.cut;
     const sugg = cut > 0.15 ? (lc.cautious ? lc.first : Math.round(cut * 0.8 * 10) / 10) : 0;
     const rows = t.entries.map((e, i) => `<tr><td>${i + 1}</td><td>${e.lengthMm.toFixed(1)}</td><td>${e.cutMm ? e.cutMm.toFixed(1) : '–'}</td><td>${mhz(e.freqHz)}</td><td>${sgn((e.freqHz - t.target) / 1e6, 2)}</td><td>${swrText(e.swrAtTarget)}</td></tr>`).join('');
-    box.innerHTML = `<h3>Trim calculator · ${esc(t.name)} <span class="muted small">now ${last.lengthMm.toFixed(1)} mm</span></h3>
+    box.innerHTML = `<h3>${T('Trim calculator')} · ${esc(t.name)} <span class="muted small">${T('now {0} mm', last.lengthMm.toFixed(1))}</span></h3>
       <div class="trimgrid"><div>
         <div class="cutbig ${lc.cls}" id="cutBig">${lc.big}</div><div class="cutnote" id="cutNote">${esc(note)}</div>
-        <div class="row"><span>I cut</span><input id="trimCut" type="number" step="0.1" min="0" value="${sugg}" aria-label="mm cut">
-        <span>mm</span><button id="trimLog" class="primary bigbtn" type="button">Measure &amp; log</button></div>
-        <div class="cutnote">${p && p.cautious ? 'First cuts are cautious (60 %): this antenna\'s MHz/mm is not learnt yet, and you cannot lengthen a cut wire.' : 'Tip: cut a bit less than suggested (prefilled at 80 %), log, and repeat.'} Each log takes a fresh sweep.</div>
-        <div class="row"><button id="trimUndo" class="ghost small" type="button">Undo last log</button>
-        <button id="trimNew" class="ghost small" type="button">New antenna</button>${switcher}</div>
+        <div class="row"><span>${T('I cut')}</span><input id="trimCut" type="number" step="0.1" min="0" value="${sugg}" aria-label="${T('mm cut')}">
+        <span>mm</span><button id="trimLog" class="primary bigbtn" type="button">${T('Measure &amp; log')}</button></div>
+        <div class="cutnote">${p && p.cautious ? T('First cuts are cautious (60 %): this antenna\'s MHz/mm is not learnt yet, and you cannot lengthen a cut wire.') : T('Tip: cut a bit less than suggested (prefilled at 80 %), log, and repeat.')} ${T('Each log takes a fresh sweep.')}</div>
+        <div class="row"><button id="trimUndo" class="ghost small" type="button">${T('Undo last log')}</button>
+        <button id="trimNew" class="ghost small" type="button">${T('New antenna')}</button>${switcher}</div>
       </div><div>
         <canvas id="trimSpark" class="spark"></canvas>
-        <table class="trimlog"><thead><tr><th>#</th><th>mm</th><th>cut</th><th>f res</th><th>Δ target</th><th>SWR@tgt</th></tr></thead><tbody>${rows}</tbody></table>
+        <table class="trimlog"><thead><tr><th>#</th><th>mm</th><th>${T('cut')}</th><th>${T('f res')}</th><th>${T('Δ target')}</th><th>${T('SWR@tgt')}</th></tr></thead><tbody>${rows}</tbody></table>
       </div></div>`;
     $('trimLog').onclick = () => run(async () => {
       const cut = parseFloat($('trimCut').value);
-      if (!(cut >= 0)) throw new Error('enter how many mm you cut (0 if you only re-measure)');
-      $('trimLog').disabled = true; $('trimLog').textContent = 'Measuring…';
+      if (!(cut >= 0)) throw new Error(T('enter how many mm you cut (0 if you only re-measure)'));
+      $('trimLog').disabled = true; $('trimLog').textContent = T('Measuring…');
       try { S.trim = await api('POST', `api/trim/${encodeURIComponent(t.name)}/log`, { cutMm: cut }); }
       finally { renderTrim(true); }
-      toast(`Logged ${S.trim.entries[S.trim.entries.length - 1].lengthMm.toFixed(1)} mm → ${mhz(S.trim.entries[S.trim.entries.length - 1].freqHz)} MHz`,
+      toast(T('Logged {0} mm → {1} MHz', S.trim.entries[S.trim.entries.length - 1].lengthMm.toFixed(1), mhz(S.trim.entries[S.trim.entries.length - 1].freqHz)),
         { undo: async () => { S.trim = await api('POST', `api/trim/${encodeURIComponent(t.name)}/undo`); renderTrim(true); } });
     });
     $('trimUndo').onclick = () => run(async () => {
       const e = t.entries[t.entries.length - 1];
-      if (!(await ask('Remove the last log entry?', `${e.lengthMm.toFixed(1)} mm → ${mhz(e.freqHz)} MHz will be removed from ${t.name}.`, 'Remove'))) return;
+      if (!(await ask(T('Remove the last log entry?'), T('{0} mm → {1} MHz will be removed from {2}.', e.lengthMm.toFixed(1), mhz(e.freqHz), t.name), T('Remove')))) return;
       S.trim = await api('POST', `api/trim/${encodeURIComponent(t.name)}/undo`); renderTrim(true);
     });
     $('trimNew').onclick = () => { S.trim = null; renderTrim(true); };
@@ -1344,25 +1350,25 @@ function liveCut() {
   let cut = p.cutMm;
   const cautious = !!p.cautious;
   if (ti && ti.found && Math.abs(ti.target - t.target) < 1) {
-    if (ti.direction === 'ok') return { big: '✓ leave it', cls: 'ok', cut: 0, first: 0, cautious };
+    if (ti.direction === 'ok') return { big: T('✓ leave it'), cls: 'ok', cut: 0, first: 0, cautious };
     cut = (t.target - ti.resFreq) / 1e6 / p.mhzPerMm;
   }
-  if (Math.abs(cut) < 0.15) return { big: '✓ leave it', cls: 'ok', cut, first: 0, cautious };
-  if (cut < 0) return { big: `DO NOT CUT · lengthen ${(-cut).toFixed(1)} mm`, cls: 'lengthen', cut, first: 0, cautious };
-  if (!cautious) return { big: `CUT ${cut.toFixed(1)} mm`, cls: '', cut, first: cut, cautious };
+  if (Math.abs(cut) < 0.15) return { big: T('✓ leave it'), cls: 'ok', cut, first: 0, cautious };
+  if (cut < 0) return { big: T('DO NOT CUT · lengthen {0} mm', (-cut).toFixed(1)), cls: 'lengthen', cut, first: 0, cautious };
+  if (!cautious) return { big: T('CUT {0} mm', cut.toFixed(1)), cls: '', cut, first: cut, cautious };
   const first = firstCut(cut);
-  return { big: first > 0 ? `FIRST CUT ${first.toFixed(1)} mm` : 'TRIM < 0.5 mm', cls: '', cut, first, cautious };
+  return { big: first > 0 ? T('FIRST CUT {0} mm', first.toFixed(1)) : T('TRIM < 0.5 mm'), cls: '', cut, first, cautious };
 }
 function cutNote(lc) {
   const t = S.trim, p = t && t.prediction; if (!p) return '';
   const last = t.entries[t.entries.length - 1];
   let note;
-  if (lc.cut < -0.15) note = 'Resonance is above the target: the element is too short. Cutting makes it worse. Add a short extension or solder on wire, or accept the offset.';
-  else if (lc.cut > 0.15 && lc.cautious) note = `First cut ${lc.first.toFixed(1)} mm (full estimate ${lc.cut.toFixed(1)} mm): cut only part of it until this antenna's MHz/mm is learnt, because you cannot lengthen a cut wire. Log it, then the next estimate uses what this cut did.`;
-  else note = `→ ${(last.lengthMm - lc.cut).toFixed(1)} mm for ${mhzR(t.target)} MHz`;
+  if (lc.cut < -0.15) note = T('Resonance is above the target: the element is too short. Cutting makes it worse. Add a short extension or solder on wire, or accept the offset.');
+  else if (lc.cut > 0.15 && lc.cautious) note = T('First cut {0} mm (full estimate {1} mm): cut only part of it until this antenna\'s MHz/mm is learnt, because you cannot lengthen a cut wire. Log it, then the next estimate uses what this cut did.', lc.first.toFixed(1), lc.cut.toFixed(1));
+  else note = T('→ {0} mm for {1} MHz', (last.lengthMm - lc.cut).toFixed(1), mhzR(t.target));
   note += ' · ' + (p.method === 'fit'
-    ? `${p.mhzPerMm.toFixed(2)} MHz/mm learnt from ${p.points} logs (${Math.round(p.confidence * 100)} % from this antenna, textbook ${p.priorMHzPerMm.toFixed(2)})`
-    : `first estimate L × f_res / f_target (${p.mhzPerMm.toFixed(2)} MHz/mm)`);
+    ? T('{0} MHz/mm learnt from {1} logs ({2} % from this antenna, textbook {3})', p.mhzPerMm.toFixed(2), p.points, Math.round(p.confidence * 100), p.priorMHzPerMm.toFixed(2))
+    : T('first estimate L × f_res / f_target ({0} MHz/mm)', p.mhzPerMm.toFixed(2)));
   if (p.note) note += ' · ' + p.note;
   return note;
 }
@@ -1382,18 +1388,18 @@ function drawSpark() {
   ctx.strokeStyle = css('--accent'); ctx.setLineDash([5, 3]); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(0, fy(t.target)); ctx.lineTo(w, fy(t.target)); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = css('--accent'); ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-  ctx.fillText('target ' + mhzR(t.target), w - 2, fy(t.target) - 2);
+  ctx.fillText(T('target {0}', mhzR(t.target)), w - 2, fy(t.target) - 2);
   ctx.strokeStyle = css('--series1'); ctx.lineWidth = 2; ctx.beginPath();
   fs.forEach((f, i) => (i ? ctx.lineTo(fx(i), fy(f)) : ctx.moveTo(fx(i), fy(f)))); ctx.stroke();
   ctx.fillStyle = css('--series1');
   fs.forEach((f, i) => { ctx.beginPath(); ctx.arc(fx(i), fy(f), 3.5, 0, 2 * Math.PI); ctx.fill(); });
-  ctx.fillStyle = css('--ink2'); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('resonance per log', 4, 2);
+  ctx.fillStyle = css('--ink2'); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(T('resonance per log'), 4, 2);
 }
 
 // ---------- COMPARE wizard ----------
 async function openCompare() {
   await run(async () => {
-    if (S.state.tune.active) throw new Error('close TUNE first');
+    if (S.state.tune.active) throw new Error(T('close TUNE first'));
     await api('POST', 'api/compare', { on: true });
     S.cmpKey = ''; S.cmpWasCont = S.state.continuous;
     $('cmpView').hidden = false; lockBody();
@@ -1408,15 +1414,15 @@ function renderCompare() {
   const key = JSON.stringify([c.hasA, c.aName, c.aTime, c.hasUndo, c.leaderboard.map((e) => e.name + e.time)]);
   if (key === S.cmpKey) { updateCompareLive(); drawAll(); return; }
   S.cmpKey = key;
-  $('cmpBand').textContent = live ? `${live.band.name === 'sweep' ? 'whole sweep' : live.band.name + ' MHz band'} ${mhzR(live.band.lo)}–${mhzR(live.band.hi)} MHz` : '';
-  const note = `<div class="note">Relative measurement: only the difference between antennas counts, so <b>no THRU calibration is needed</b>. Keep the reference antenna, the cables and the distance exactly the same for every antenna.</div>`;
-  const undo = c.hasUndo ? '<button id="cmpUndo" class="ghost small" type="button">Undo last change</button>' : '';
+  $('cmpBand').textContent = live ? `${live.band.name === 'sweep' ? T('whole sweep') : T('{0} MHz band', live.band.name)} ${mhzR(live.band.lo)}–${mhzR(live.band.hi)} MHz` : '';
+  const note = `<div class="note">${T('Relative measurement: only the difference between antennas counts, so <b>no THRU calibration is needed</b>. Keep the reference antenna, the cables and the distance exactly the same for every antenna.')}</div>`;
+  const undo = c.hasUndo ? `<button id="cmpUndo" class="ghost small" type="button">${T('Undo last change')}</button>` : '';
   if (!c.hasA) {
-    body.innerHTML = `<div class="step"><span class="num">1</span>Port 1 → fixed reference antenna.<br>Port 2 → antenna <b>A</b> (your baseline).</div>
-      <div class="stepsub">When the reading below is steady, name it and tap <b>Store A</b>.</div>
-      <div><div class="tl">Live S21 in band</div><div class="livebig" id="cmpLive">…</div></div>
-      <div class="row"><input id="cmpAName" class="wide" value="${esc(S.cmpAName)}" maxlength="40" aria-label="Name of antenna A">
-      <button id="cmpStoreA" class="primary bigbtn" type="button">Store A</button>${undo}</div>${note}`;
+    body.innerHTML = `<div class="step"><span class="num">1</span>${T('Port 1 → fixed reference antenna.<br>Port 2 → antenna <b>A</b> (your baseline).')}</div>
+      <div class="stepsub">${T('When the reading below is steady, name it and tap <b>Store A</b>.')}</div>
+      <div><div class="tl">${T('Live S21 in band')}</div><div class="livebig" id="cmpLive">…</div></div>
+      <div class="row"><input id="cmpAName" class="wide" value="${esc(S.cmpAName)}" maxlength="40" aria-label="${T('Name of antenna A')}">
+      <button id="cmpStoreA" class="primary bigbtn" type="button">${T('Store A')}</button>${undo}</div>${note}`;
     $('cmpStoreA').onclick = () => run(async () => {
       S.cmpAName = $('cmpAName').value.trim() || 'A';
       const res = await api('POST', 'api/compare/a', { name: S.cmpAName });
@@ -1426,17 +1432,17 @@ function renderCompare() {
     const rows = c.leaderboard.map((e, i) => {
       const isA = e.name === c.aName && i === c.leaderboard.findIndex((x) => x.name === c.aName) && e.meanDB === 0 && e.worstDB === 0;
       const cl = e.meanDB > 0.05 ? 'pos' : e.meanDB < -0.05 ? 'neg' : '';
-      return `<tr><td>${i + 1}</td><td><b>${esc(e.name)}</b>${isA ? ' <span class="muted">(A)</span>' : ''}</td><td class="${cl}">${isA ? '0.0 (ref)' : sgn(e.meanDB) + ' dB'}</td><td>${isA ? '–' : sgn(e.worstDB) + ' dB'}</td><td>${isA ? '–' : sgn(e.bestDB) + ' dB'}</td></tr>`;
+      return `<tr><td>${i + 1}</td><td><b>${esc(e.name)}</b>${isA ? ' <span class="muted">(A)</span>' : ''}</td><td class="${cl}">${isA ? T('0.0 (ref)') : sgn(e.meanDB) + ' dB'}</td><td>${isA ? '–' : sgn(e.worstDB) + ' dB'}</td><td>${isA ? '–' : sgn(e.bestDB) + ' dB'}</td></tr>`;
     }).join('');
-    body.innerHTML = `<div class="step"><span class="num">2</span>Swap port 2 to the next antenna (keep everything else still).</div>
-      <div class="stepsub">A = <b>${esc(c.aName)}</b>, stored ${hhmm(c.aTime)} on the ${esc(c.profile)} profile.</div>
-      <div class="tunebig"><div class="tcell"><div class="tl">Δ vs A in band (average)</div><div class="livebig" id="cmpLive">…</div><div id="cmpWB" class="stepsub"></div></div>
-      <div class="tcell"><div class="tl">Name this antenna</div><div class="row" style="margin-top:6px"><input id="cmpName" class="wide" value="${esc(S.cmpName)}" maxlength="40" aria-label="Antenna name">
-      <button id="cmpAdd" class="primary bigbtn" type="button">Add to leaderboard</button></div></div></div>
+    body.innerHTML = `<div class="step"><span class="num">2</span>${T('Swap port 2 to the next antenna (keep everything else still).')}</div>
+      <div class="stepsub">${T('A = <b>{0}</b>, stored {1} on the {2} profile.', esc(c.aName), hhmm(c.aTime), esc(c.profile))}</div>
+      <div class="tunebig"><div class="tcell"><div class="tl">${T('Δ vs A in band (average)')}</div><div class="livebig" id="cmpLive">…</div><div id="cmpWB" class="stepsub"></div></div>
+      <div class="tcell"><div class="tl">${T('Name this antenna')}</div><div class="row" style="margin-top:6px"><input id="cmpName" class="wide" value="${esc(S.cmpName)}" maxlength="40" aria-label="${T('Antenna name')}">
+      <button id="cmpAdd" class="primary bigbtn" type="button">${T('Add to leaderboard')}</button></div></div></div>
       <canvas id="cmpPlot" class="plot cmpplot"></canvas>
-      <table class="board"><thead><tr><th>#</th><th>Antenna</th><th>Δ in band (avg)</th><th>worst</th><th>best</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="row">${undo}<button id="cmpReA" class="ghost small" type="button">Replace A with the current antenna</button>
-      <button id="cmpReset" class="ghost small" type="button">Start over</button></div>${note}`;
+      <table class="board"><thead><tr><th>#</th><th>${T('Antenna')}</th><th>${T('Δ in band (avg)')}</th><th>${T('worst')}</th><th>${T('best')}</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="row">${undo}<button id="cmpReA" class="ghost small" type="button">${T('Replace A with the current antenna')}</button>
+      <button id="cmpReset" class="ghost small" type="button">${T('Start over')}</button></div>${note}`;
     $('cmpAdd').onclick = () => run(async () => {
       S.cmpName = $('cmpName').value.trim();
       const res = await api('POST', 'api/compare/add', { name: S.cmpName });
@@ -1445,17 +1451,17 @@ function renderCompare() {
     });
     $('cmpReA').onclick = () => run(async () => {
       const n = c.leaderboard.length - 1;
-      if (!(await ask('Replace antenna A?', `The current antenna becomes the new A. The ${n} result${n === 1 ? '' : 's'} measured against ${c.aName} will be cleared (Undo restores them).`, 'Replace A'))) return;
+      if (!(await ask(T('Replace antenna A?'), n === 1 ? T('The current antenna becomes the new A. The {0} result measured against {1} will be cleared (Undo restores them).', n, c.aName) : T('The current antenna becomes the new A. The {0} results measured against {1} will be cleared (Undo restores them).', n, c.aName), T('Replace A')))) return;
       const res = await api('POST', 'api/compare/a', { name: $('cmpName').value.trim() || 'A' });
       toast(res.message, { undo: async () => { await api('POST', 'api/compare/undo'); } });
     });
     $('cmpReset').onclick = () => run(async () => {
-      if (!(await ask('Start over?', `Clears A (${c.aName}) and ${c.leaderboard.length - 1} result(s). Undo restores them.`, 'Start over'))) return;
+      if (!(await ask(T('Start over?'), T('Clears A ({0}) and {1} result(s). Undo restores them.', c.aName, c.leaderboard.length - 1), T('Start over')))) return;
       await api('DELETE', 'api/compare');
-      toast('Compare cleared', { undo: async () => { await api('POST', 'api/compare/undo'); } });
+      toast(T('Compare cleared'), { undo: async () => { await api('POST', 'api/compare/undo'); } });
     });
   }
-  const u = $('cmpUndo'); if (u) u.onclick = () => run(async () => { await api('POST', 'api/compare/undo'); toast('Restored'); });
+  const u = $('cmpUndo'); if (u) u.onclick = () => run(async () => { await api('POST', 'api/compare/undo'); toast(T('Restored')); });
   updateCompareLive(); drawAll();
 }
 function nextName(n) { const m = /^(.*?)(\d+)$/.exec(n); if (m) return m[1] + (Number(m[2]) + 1); if (/^[A-Y]$/.test(n)) return String.fromCharCode(n.charCodeAt(0) + 1); return n + ' 2'; }
@@ -1466,7 +1472,7 @@ function updateCompareLive() {
   if (!live.ready) { el.innerHTML = `<span style="font-size:.35em">${esc(live.problem)}</span>`; el.className = 'livebig'; return; }
   el.innerHTML = `${sgn(live.meanDB)}<small style="font-size:.35em"> dB</small>`;
   el.className = 'livebig ' + (live.meanDB > 0.5 ? 'up' : live.meanDB < -0.5 ? 'down' : '');
-  const wb = $('cmpWB'); if (wb) wb.textContent = `worst ${sgn(live.worstDB)} dB @ ${mhz(live.worstFreq)} · best ${sgn(live.bestDB)} dB @ ${mhz(live.bestFreq)} MHz`;
+  const wb = $('cmpWB'); if (wb) wb.textContent = T('worst {0} dB @ {1} · best {2} dB @ {3} MHz', sgn(live.worstDB), mhz(live.worstFreq), sgn(live.bestDB), mhz(live.bestFreq));
 }
 function drawCmpPlot() {
   const cv = $('cmpPlot'), r = S.res, live = r && r.compare; if (!cv || !live || !live.delta) return;
@@ -1474,7 +1480,7 @@ function drawCmpPlot() {
   for (const v of live.delta) { if (v < lo) lo = v; if (v > hi) hi = v; }
   lo = Math.max(-60, Math.floor(lo / 3) * 3); hi = Math.min(30, Math.ceil(hi / 3) * 3);
   const rr = Object.assign({}, r, { config: Object.assign({}, r.config, { bands: [live.band].filter((b) => b.name !== 'sweep') }) });
-  drawLine(cv, { r: rr, ys: [{ y: live.delta, color: css('--series1'), label: 'Δ vs A' }], ymin: lo, ymax: hi, yticks: niceTicks(lo, hi, 6),
+  drawLine(cv, { r: rr, ys: [{ y: live.delta, color: css('--series1'), label: T('Δ vs A') }], ymin: lo, ymax: hi, yticks: niceTicks(lo, hi, 6),
     yfmt: (t) => (t > 0 ? '+' : '') + t + ' dB', hlines: [{ y: 0, label: 'A' }], noCursor: true, legend: true });
 }
 
@@ -1488,21 +1494,21 @@ async function openReport() {
   let batches = [];
   try { batches = (await api('GET', 'api/batches')).filter((b) => b.n > 0); } catch { /* ignore */ }
   const ch = st.reportChoices;
-  const name = st.trimActive || (S.trim && S.trim.name) || 'antenna-' + new Date().toISOString().slice(0, 10);
-  $('repBody').innerHTML = `<div class="step">Make a printable report</div>
-    <div class="stepsub">It opens in a new tab (Print → Save as PDF) and is saved ${HOST ? 'in this browser' : 'in the data directory'}.</div>
-    <label class="stepsub">Antenna name<br><input id="repName" class="wide" style="font-size:18px;padding:8px 10px;width:100%;max-width:420px" value="${esc(name)}" maxlength="80"></label>
-    <div class="stepsub"><b>Include these sweeps</b> (latest of each profile):</div>
-    <div class="choices">${ch.length ? ch.map((c) => `<label><input type="checkbox" checked value="${esc(c.profile)}"> <b>${esc(c.label)}</b> <span class="muted">${c.file ? 'opened' : 'swept'} ${hhmm(c.time)}${c.file ? ' · not live' : ''}</span> ${c.verdict ? badge(c.verdict) : ''}</label>`).join('')
-      : '<span class="muted">No profile sweeps yet: tap a profile first.</span>'}</div>
-    <label class="stepsub">Trim log <select id="repTrim"><option value="">none</option>${S.trimList.map((t) => `<option ${t.name === st.trimActive ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
-    ${batches.length ? `<label class="stepsub">Batch statistics <select id="repBatch"><option value="">none</option>${batches.map((b) => `<option value="${esc(b.id)}" ${b.id === st.batch.active ? 'selected' : ''}>${esc(b.name)} (${b.n})</option>`).join('')}</select></label>` : ''}
-    <div class="stepsub">${st.compare.leaderboard.length > 1 ? `S21 compare results (${st.compare.leaderboard.length - 1} vs ${esc(st.compare.aName)}) are included.` : 'No S21 compare results yet.'}</div>
-    <label class="stepsub">Notes (optional)<textarea id="repNotes" placeholder="e.g. 3D-printed enclosure, 10 cm RG316 pigtail"></textarea></label>
-    <div class="sheetform">${linkField('repLink')}<div class="wide">${photoBox('repPhoto', 'Antenna photo (optional, remembered with the antenna)')}</div>${smallPrintFields('rep_')}</div>
-    ${S.res && !S.res.tune && !S.res.source ? `<div class="stepsub measline" id="repMeas">${S.res.multi ? '<b>Measurement:</b> ' + esc(S.res.multi.text) : 'Measurement: the latest single sweep of each profile.'} ${measureCtl('rep')}</div>` : ''}
-    <div class="row"><button id="repGo" class="primary bigbtn" type="button">Create report</button></div>
-    ${reports.length ? `<div class="stepsub"><b>Earlier reports</b></div><div class="choices">${reports.slice(0, 8).map((r) => `<label><a href="api/reports/${encodeURIComponent(r.file)}" target="_blank" rel="noopener">${esc(r.file)}</a> <span class="muted">${new Date(r.time).toLocaleString()}</span> <a class="btn ghost small" href="api/reports/${encodeURIComponent(r.file)}?download=1">download</a></label>`).join('')}</div>` : ''}`;
+  const name = st.trimActive || (S.trim && S.trim.name) || T('antenna-{0}', new Date().toISOString().slice(0, 10));
+  $('repBody').innerHTML = `<div class="step">${T('Make a printable report')}</div>
+    <div class="stepsub">${T('It opens in a new tab (Print → Save as PDF) and is saved in {0}.', HOST ? T('this browser') : T('the data directory'))}</div>
+    <label class="stepsub">${T('Antenna name')}<br><input id="repName" class="wide" style="font-size:18px;padding:8px 10px;width:100%;max-width:420px" value="${esc(name)}" maxlength="80"></label>
+    <div class="stepsub">${T('<b>Include these sweeps</b> (latest of each profile):')}</div>
+    <div class="choices">${ch.length ? ch.map((c) => `<label><input type="checkbox" checked value="${esc(c.profile)}"> <b>${esc(c.label)}</b> <span class="muted">${c.file ? T('opened {0}', hhmm(c.time)) + ' · ' + T('not live') : T('swept {0}', hhmm(c.time))}</span> ${c.verdict ? badge(c.verdict) : ''}</label>`).join('')
+      : `<span class="muted">${T('No profile sweeps yet: tap a profile first.')}</span>`}</div>
+    <label class="stepsub">${T('Trim log')} <select id="repTrim"><option value="">${T('none')}</option>${S.trimList.map((t) => `<option ${t.name === st.trimActive ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+    ${batches.length ? `<label class="stepsub">${T('Batch statistics')} <select id="repBatch"><option value="">${T('none')}</option>${batches.map((b) => `<option value="${esc(b.id)}" ${b.id === st.batch.active ? 'selected' : ''}>${esc(b.name)} (${b.n})</option>`).join('')}</select></label>` : ''}
+    <div class="stepsub">${st.compare.leaderboard.length > 1 ? T('S21 compare results ({0} vs {1}) are included.', st.compare.leaderboard.length - 1, esc(st.compare.aName)) : T('No S21 compare results yet.')}</div>
+    <label class="stepsub">${T('Notes (optional)')}<textarea id="repNotes" placeholder="${T('e.g. 3D-printed enclosure, 10 cm RG316 pigtail')}"></textarea></label>
+    <div class="sheetform">${linkField('repLink')}<div class="wide">${photoBox('repPhoto', T('Antenna photo (optional, remembered with the antenna)'))}</div>${smallPrintFields('rep_')}</div>
+    ${S.res && !S.res.tune && !S.res.source ? `<div class="stepsub measline" id="repMeas">${S.res.multi ? T('<b>Measurement:</b> {0}', esc(S.res.multi.text)) : T('Measurement: the latest single sweep of each profile.')} ${measureCtl('rep')}</div>` : ''}
+    <div class="row"><button id="repGo" class="primary bigbtn" type="button">${T('Create report')}</button></div>
+    ${reports.length ? `<div class="stepsub">${T('<b>Earlier reports</b>')}</div><div class="choices">${reports.slice(0, 8).map((r) => `<label><a href="api/reports/${encodeURIComponent(r.file)}" target="_blank" rel="noopener">${esc(r.file)}</a> <span class="muted">${new Date(r.time).toLocaleString()}</span> <a class="btn ghost small" href="api/reports/${encodeURIComponent(r.file)}?download=1">${T('download')}</a></label>`).join('')}</div>` : ''}`;
   bindLink('repLink');
   const repAnt = async () => { // photo and link of the antenna with this name
     let a = null;
@@ -1512,7 +1518,7 @@ async function openReport() {
     bindPhoto('repPhoto', 'repView', () => S.repPhoto, (v) => { S.repPhoto = v; });
   };
   $('repName').onchange = () => run(repAnt);
-  bindMeasureCtl('rep', () => ({ for: 'measure' }), () => { const e = $('repMeas'); if (e && S.res && S.res.multi) e.innerHTML = '<b>Measurement:</b> ' + esc(S.res.multi.text); });
+  bindMeasureCtl('rep', () => ({ for: 'measure' }), () => { const e = $('repMeas'); if (e && S.res && S.res.multi) e.innerHTML = T('<b>Measurement:</b> {0}', esc(S.res.multi.text)); });
   await repAnt();
   $('repGo').onclick = () => run(async () => {
     const link = linkValue('repLink');
@@ -1523,7 +1529,7 @@ async function openReport() {
         photo: S.repPhoto || '', link, ...(await smallPrintValues('rep_')) });
       if (HOST) await HOST.openReport(w, r.url, r.file);
       else if (w) w.location = r.url; else location.href = r.url;
-      toast('Report saved: ' + r.file);
+      toast(T('Report saved: {0}', r.file));
     } catch (e) { if (w) w.close(); throw e; }
   });
 }
@@ -1533,8 +1539,8 @@ $('repClose').onclick = () => { $('repView').hidden = true; lockBody(); };
 const ANT_TYPES = ['¼λ whip', '½λ dipole', 'helical / spring', 'PCB / chip', 'ground plane', 'Yagi', 'other'];
 const CONNECTORS = ['SMA male', 'SMA female', 'RP-SMA male', 'RP-SMA female', 'u.FL / IPEX', 'N male', 'BNC male'];
 const BAND_PURPOSE = { 433: '433 MHz LoRa (EU433)', 869: '869 MHz LoRa EU (EU868)', 915: '915 MHz LoRa US / AU (US915)' };
-const SHEET_TEXT = [['type', 'Type', 'antTypes'], ['band', 'Band / purpose'], ['connector', 'Connector', 'antConns'], ['lengthMm', 'Physical length (mm)'],
-  ['ground', 'Ground plane / mounting'], ['cable', 'Feed cable (type, length)'], ['maker', 'Maker / source'], ['owner', 'Owner / location']];
+const SHEET_TEXT = [['type', T('Type'), 'antTypes'], ['band', T('Band / purpose')], ['connector', T('Connector'), 'antConns'], ['lengthMm', T('Physical length (mm)')],
+  ['ground', T('Ground plane / mounting')], ['cable', T('Feed cable (type, length)')], ['maker', T('Maker / source')], ['owner', T('Owner / location')]];
 function sheetBand() {
   const st = S.state, p = currentProfile();
   if (BAND_PURPOSE[st.config.profile]) return BAND_PURPOSE[st.config.profile];
@@ -1551,10 +1557,10 @@ function readDataURL(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
 }
 async function preparePhoto(blob) {
-  if (!blob || !/^image\//.test(blob.type || '')) throw new Error('that is not an image: use a JPEG, PNG or WebP photo');
-  if (blob.size > 60e6) throw new Error('the image is too large (over 60 MB)');
+  if (!blob || !/^image\//.test(blob.type || '')) throw new Error(T('that is not an image: use a JPEG, PNG or WebP photo'));
+  if (blob.size > 60e6) throw new Error(T('the image is too large (over 60 MB)'));
   let bmp;
-  try { bmp = await createImageBitmap(blob); } catch { throw new Error('this image cannot be read: use a JPEG, PNG or WebP photo'); }
+  try { bmp = await createImageBitmap(blob); } catch { throw new Error(T('this image cannot be read: use a JPEG, PNG or WebP photo')); }
   const big = Math.max(bmp.width, bmp.height);
   if (/^image\/(png|jpeg|webp)$/.test(blob.type) && blob.size <= 400e3 && big <= PHOTO_MAX) { if (bmp.close) bmp.close(); return readDataURL(blob); }
   let out = '';
@@ -1572,11 +1578,11 @@ async function preparePhoto(blob) {
 }
 // photoBox is the photo field: preview, choose / paste / remove, drop zone.
 function photoBox(id, label) {
-  return `<div class="photorow" id="${id}Box"><div class="phead">${label || 'Photo (optional)'} <span class="small muted">· paste it (Ctrl+V), drop a file here, or</span></div>
-    <div class="row"><img id="${id}Prev" alt="Photo" hidden>
-      <button type="button" class="ghost small" id="${id}Pick">Choose file…</button>
-      <button type="button" class="ghost small" id="${id}Paste" title="Paste an image copied from another program or a web page">Paste image</button>
-      <button type="button" class="ghost small" id="${id}Del" hidden>Remove</button>
+  return `<div class="photorow" id="${id}Box"><div class="phead">${label || T('Photo (optional)')} <span class="small muted">${T('· paste it (Ctrl+V), drop a file here, or')}</span></div>
+    <div class="row"><img id="${id}Prev" alt="${T('Photo')}" hidden>
+      <button type="button" class="ghost small" id="${id}Pick">${T('Choose file…')}</button>
+      <button type="button" class="ghost small" id="${id}Paste" title="${T('Paste an image copied from another program or a web page')}">${T('Paste image')}</button>
+      <button type="button" class="ghost small" id="${id}Del" hidden>${T('Remove')}</button>
       <input id="${id}File" type="file" accept="image/*" hidden></div>
     <div class="small muted" id="${id}Msg"></div></div>`;
 }
@@ -1586,11 +1592,11 @@ function bindPhoto(id, ov, get, set) {
   const show = () => {
     const v = get(), img = $(id + 'Prev');
     img.hidden = !v; img.src = v || ''; $(id + 'Del').hidden = !v;
-    $(id + 'Pick').textContent = v ? 'Replace…' : 'Choose file…';
+    $(id + 'Pick').textContent = v ? T('Replace…') : T('Choose file…');
   };
   const take = async (blob, how) => {
     const msg = $(id + 'Msg');
-    try { set(await preparePhoto(blob)); msg.textContent = how ? 'Photo ' + how + '.' : ''; } catch (e) { msg.textContent = e.message; toast(e.message, { err: true }); }
+    try { set(await preparePhoto(blob)); msg.textContent = how ? (how === 'added' ? T('Photo added.') : T('Photo pasted.')) : ''; } catch (e) { msg.textContent = e.message; toast(e.message, { err: true }); }
     show();
   };
   $(id + 'Pick').onclick = () => { $(id + 'File').value = ''; $(id + 'File').click(); };
@@ -1604,9 +1610,9 @@ function bindPhoto(id, ov, get, set) {
         const t = item.types.find((x) => x.startsWith('image/'));
         if (t) { await take(await item.getType(t), 'pasted'); return; }
       }
-      msg.textContent = 'The clipboard has no image: copy a photo first (or drop / choose a file).';
+      msg.textContent = T('The clipboard has no image: copy a photo first (or drop / choose a file).');
     } catch {
-      msg.textContent = 'This browser does not let the page read the clipboard here: press Ctrl+V (⌘V on a Mac) instead, drop the file here, or choose it.';
+      msg.textContent = T('This browser does not let the page read the clipboard here: press Ctrl+V (⌘V on a Mac) instead, drop the file here, or choose it.');
     }
   };
   const box = $(id + 'Box');
@@ -1615,7 +1621,7 @@ function bindPhoto(id, ov, get, set) {
   box.ondrop = (e) => {
     e.preventDefault(); box.classList.remove('over');
     const f = e.dataTransfer && [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
-    if (f) take(f, 'added'); else { $(id + 'Msg').textContent = 'Drop an image file (JPEG, PNG or WebP).'; }
+    if (f) take(f, 'added'); else { $(id + 'Msg').textContent = T('Drop an image file (JPEG, PNG or WebP).'); }
   };
   S.photoTargets = S.photoTargets || {};
   S.photoTargets[ov] = (blob) => take(blob, 'pasted');
@@ -1639,17 +1645,17 @@ document.addEventListener('paste', (e) => {
 // as it is typed (the server checks it again and removes tracking
 // parameters).
 function linkField(id, value) {
-  return `<label class="wide linkfield">Product / source link (optional)<input id="${id}" type="url" inputmode="url" maxlength="2000" placeholder="https://… (shop or datasheet page)" value="${esc(value || '')}">
-    <span class="small muted" id="${id}Msg">Printed as a short address and a QR code; never opened by EasyVNA Web.</span></label>`;
+  return `<label class="wide linkfield">${T('Product / source link (optional)')}<input id="${id}" type="url" inputmode="url" maxlength="2000" placeholder="${T('https://… (shop or datasheet page)')}" value="${esc(value || '')}">
+    <span class="small muted" id="${id}Msg">${T('Printed as a short address and a QR code; never opened by EasyVNA Web.')}</span></label>`;
 }
 function linkOK(v) { v = (v || '').trim(); return !v || /^https?:\/\/[^\s/?#]+/i.test(v); }
 function bindLink(id) {
   const inp = $(id), msg = $(id + 'Msg'), def = msg.textContent;
-  inp.oninput = () => { const ok = linkOK(inp.value); inp.classList.toggle('bad', !ok); msg.textContent = ok ? def : 'Only web addresses starting with http:// or https:// are accepted.'; msg.classList.toggle('badtxt', !ok); };
+  inp.oninput = () => { const ok = linkOK(inp.value); inp.classList.toggle('bad', !ok); msg.textContent = ok ? def : T('Only web addresses starting with http:// or https:// are accepted.'); msg.classList.toggle('badtxt', !ok); };
 }
 function linkValue(id) {
   const v = $(id).value.trim();
-  if (!linkOK(v)) throw new Error('the link must be a web address starting with http:// or https://');
+  if (!linkOK(v)) throw new Error(T('the link must be a web address starting with http:// or https://'));
   return v;
 }
 function linkHTML(link, text) {
@@ -1668,53 +1674,52 @@ function sheetCollect() {
   const a = { name: $('sh_name').value.trim(), notes: $('sh_notes').value, photo: S.sheetPhoto || '', link: linkValue('sh_link') };
   for (const [k] of SHEET_TEXT) a[k] = $('sh_' + k).value.trim();
   a.lengthMm = Number(a.lengthMm) || 0;
-  if (!a.name) throw new Error('give the antenna a name (the only required field)');
+  if (!a.name) throw new Error(T('give the antenna a name (the only required field)'));
   return a;
 }
 async function sheetLoad(name, keepIfNone) {
   let a = null;
   try { a = await api('GET', 'api/antennas/' + encodeURIComponent(name)); } catch { /* new antenna */ }
-  if (a) { sheetFill(a); $('shKnown').textContent = `Known antenna: fields filled from ${new Date(a.updated).toLocaleString()}.`; }
-  else { if (!keepIfNone) sheetFill({}); $('shKnown').textContent = name ? 'New antenna: its details are remembered for next time.' : ''; }
+  if (a) { sheetFill(a); $('shKnown').textContent = T('Known antenna: fields filled from {0}.', new Date(a.updated).toLocaleString()); }
+  else { if (!keepIfNone) sheetFill({}); $('shKnown').textContent = name ? T('New antenna: its details are remembered for next time.') : ''; }
 }
 async function openSheet() {
-  if (!S.res) throw new Error('sweep the antenna first: the sheet shows the latest sweep');
-  if (S.state.tune.active) throw new Error('close TUNE first');
+  if (!S.res) throw new Error(T('sweep the antenna first: the sheet shows the latest sweep'));
+  if (S.state.tune.active) throw new Error(T('close TUNE first'));
   let list = [];
   try { list = await api('GET', 'api/antennas'); } catch { /* none yet */ }
   const name = S.sheetName || S.state.trimActive || (S.trim && S.trim.name) || (list[0] && list[0].name) || '';
   const opts = (xs) => xs.map((x) => `<option value="${esc(x)}">`).join('');
-  $('sheetBody').innerHTML = `<div class="step">Antenna sheet</div>
-    <div class="stepsub">One page with the key figures and all graphs of the latest sweep (${esc(mhzR(S.res.config.start))}–${esc(mhzR(S.res.config.stop))} MHz, ${hhmm(S.res.time)}).
-      Only the name is needed. The details are remembered per antenna name; the sheet is also saved ${HOST ? 'in this browser' : 'in the data directory'}.</div>
+  $('sheetBody').innerHTML = `<div class="step">${T('Antenna sheet')}</div>
+    <div class="stepsub">${T('One page with the key figures and all graphs of the latest sweep ({0}–{1} MHz, {2}). Only the name is needed. The details are remembered per antenna name; the sheet is also saved in {3}.', esc(mhzR(S.res.config.start)), esc(mhzR(S.res.config.stop)), hhmm(S.res.time), HOST ? T('this browser') : T('the data directory'))}</div>
     <datalist id="antNames">${opts(list.map((x) => x.name))}</datalist><datalist id="antTypes">${opts(ANT_TYPES)}</datalist><datalist id="antConns">${opts(CONNECTORS)}</datalist>
     <div class="sheetform">
-      <label class="wide">Antenna name / ID *<input id="sh_name" list="antNames" maxlength="80" required value="${esc(name)}" placeholder="e.g. whip-A or SN 0042"></label>
+      <label class="wide">${T('Antenna name / ID *')}<input id="sh_name" list="antNames" maxlength="80" required value="${esc(name)}" placeholder="${T('e.g. whip-A or SN 0042')}"></label>
       ${SHEET_TEXT.map(([k, l, dl]) => `<label>${l}<input id="sh_${k}" ${dl ? `list="${dl}"` : ''} ${k === 'lengthMm' ? 'type="number" min="0" step="0.1"' : 'maxlength="120"'}></label>`).join('')}
-      <label class="wide">Notes<textarea id="sh_notes" maxlength="2000" placeholder="e.g. 3D-printed enclosure, measured in free air 1 m above the bench"></textarea></label>
+      <label class="wide">${T('Notes')}<textarea id="sh_notes" maxlength="2000" placeholder="${T('e.g. 3D-printed enclosure, measured in free air 1 m above the bench')}"></textarea></label>
       ${linkField('sh_link')}
       <div class="wide">${photoBox('shPhoto')}</div>
       ${smallPrintFields('sh_')}
     </div>
-    <div class="stepsub measline" id="shMeas">${S.res.multi ? '<b>Measurement:</b> ' + esc(S.res.multi.text) : 'Measurement: the latest single sweep.'} ${S.res.source ? '' : measureCtl('sh')}</div>
+    <div class="stepsub measline" id="shMeas">${S.res.multi ? T('<b>Measurement:</b> {0}', esc(S.res.multi.text)) : T('Measurement: the latest single sweep.')} ${S.res.source ? '' : measureCtl('sh')}</div>
     <div class="stepsub muted" id="shKnown"></div>
-    <div class="row"><button id="shPrint" class="primary bigbtn" type="button">Print sheet</button>
-      <button id="shSave" class="bigbtn" type="button">Save sheet (HTML)</button>
-      <button id="shCancel" class="ghost" type="button">Cancel</button></div>`;
+    <div class="row"><button id="shPrint" class="primary bigbtn" type="button">${T('Print sheet')}</button>
+      <button id="shSave" class="bigbtn" type="button">${T('Save sheet (HTML)')}</button>
+      <button id="shCancel" class="ghost" type="button">${T('Cancel')}</button></div>`;
   $('sheetView').hidden = false; lockBody();
   sheetFill({});
   if (name) await sheetLoad(name, false);
   $('sh_name').onchange = () => run(() => sheetLoad($('sh_name').value.trim(), true));
   bindLink('sh_link');
   const make = async () => { const a = Object.assign(sheetCollect(), await smallPrintValues('sh_')); S.sheetName = a.name; return api('POST', 'api/sheet', { antenna: a }); };
-  bindMeasureCtl('sh', () => ({ for: 'measure' }), () => { const e = $('shMeas'); if (e && S.res && S.res.multi) e.innerHTML = '<b>Measurement:</b> ' + esc(S.res.multi.text); });
+  bindMeasureCtl('sh', () => ({ for: 'measure' }), () => { const e = $('shMeas'); if (e && S.res && S.res.multi) e.innerHTML = T('<b>Measurement:</b> {0}', esc(S.res.multi.text)); });
   $('shPrint').onclick = () => run(async () => {
     const w = window.open('', '_blank');
     try {
       const r = await make();
       if (HOST) await HOST.openReport(w, r.url, r.file, '#print');
       else if (w) w.location = r.url + '#print'; else location.href = r.url + '#print';
-      closeSheet(); toast('Sheet saved: ' + r.file);
+      closeSheet(); toast(T('Sheet saved: {0}', r.file));
     } catch (e) { if (w) w.close(); throw e; }
   });
   $('shSave').onclick = () => run(async () => {
@@ -1722,7 +1727,7 @@ async function openSheet() {
     const a = document.createElement('a');
     a.href = r.url + '?download=1'; a.download = r.file; a.hidden = true;
     document.body.appendChild(a); a.click(); a.remove();
-    toast('Sheet saved: ' + r.file);
+    toast(T('Sheet saved: {0}', r.file));
   });
   $('shCancel').onclick = closeSheet;
 }
@@ -1735,24 +1740,23 @@ async function openHistory() {
   try { list = await api('GET', 'api/antennas'); } catch { /* none yet */ }
   const name = (S.hist && S.hist.name) || S.sheetName || S.state.trimActive || (S.trim && S.trim.name) || (list[0] && list[0].name) || '';
   const canLog = S.res && !S.res.tune;
-  $('histBody').innerHTML = `<div class="step">Antenna history</div>
-    <div class="stepsub">Each sheet, each report and each <b>Log this measurement</b> keeps a short summary of the antenna (resonance, SWR, return loss, R + jX, Q, calibration).
-      Comparing the latest with the earlier ones of the same band shows drift: a moved resonance, a worse SWR, or signs of loss such as water in the coax.</div>
+  $('histBody').innerHTML = `<div class="step">${T('Antenna history')}</div>
+    <div class="stepsub">${T('Each sheet, each report and each <b>Log this measurement</b> keeps a short summary of the antenna (resonance, SWR, return loss, R + jX, Q, calibration). Comparing the latest with the earlier ones of the same band shows drift: a moved resonance, a worse SWR, or signs of loss such as water in the coax.')}</div>
     <datalist id="histNames">${list.map((x) => `<option value="${esc(x.name)}">`).join('')}</datalist>
-    <div class="row"><label class="stepsub">Antenna name<br><input id="histName" class="wide" list="histNames" maxlength="80" value="${esc(name)}" placeholder="e.g. whip-A or SN 0042" style="font-size:18px;padding:8px 10px;width:100%;max-width:420px"></label></div>
-    <div class="row"><button id="histLog" class="primary bigbtn" type="button" ${canLog ? '' : 'disabled'}>Log this measurement</button>
-      <span class="muted small" id="histWhat">${canLog ? `${S.res.source ? 'file ' + esc(S.res.source.file) : S.res.multi ? esc(S.res.multi.text) : 'sweep'} of ${hhmm(S.res.time)}, ${mhzR(S.res.freq[0])}–${mhzR(S.res.freq[S.res.freq.length - 1])} MHz` : 'sweep a profile first'}</span>
-      ${canLog && !S.res.source ? `<span class="small">or first ${measureCtl('hi')}</span>` : ''}</div>
+    <div class="row"><label class="stepsub">${T('Antenna name')}<br><input id="histName" class="wide" list="histNames" maxlength="80" value="${esc(name)}" placeholder="${T('e.g. whip-A or SN 0042')}" style="font-size:18px;padding:8px 10px;width:100%;max-width:420px"></label></div>
+    <div class="row"><button id="histLog" class="primary bigbtn" type="button" ${canLog ? '' : 'disabled'}>${T('Log this measurement')}</button>
+      <span class="muted small" id="histWhat">${canLog ? T('{0} of {1}, {2}–{3} MHz', S.res.source ? T('file {0}', esc(S.res.source.file)) : S.res.multi ? esc(S.res.multi.text) : T('sweep'), hhmm(S.res.time), mhzR(S.res.freq[0]), mhzR(S.res.freq[S.res.freq.length - 1])) : T('sweep a profile first')}</span>
+      ${canLog && !S.res.source ? `<span class="small">${T('or first {0}', measureCtl('hi'))}</span>` : ''}</div>
     <div id="histInfo"></div>`;
   $('histView').hidden = false; lockBody();
   $('histName').onchange = () => run(() => loadHistory($('histName').value.trim()));
-  bindMeasureCtl('hi', () => ({ for: 'measure' }), () => { const e = $('histWhat'); if (e && S.res && S.res.multi) e.textContent = S.res.multi.text + ' of ' + hhmm(S.res.time) + ': tap Log this measurement'; });
+  bindMeasureCtl('hi', () => ({ for: 'measure' }), () => { const e = $('histWhat'); if (e && S.res && S.res.multi) e.textContent = T('{0} of {1}: tap Log this measurement', S.res.multi.text, hhmm(S.res.time)); });
   $('histLog').onclick = () => run(async () => {
     const n = $('histName').value.trim();
-    if (!n) throw new Error('give the antenna a name');
+    if (!n) throw new Error(T('give the antenna a name'));
     S.hist = await api('POST', `api/antennas/${encodeURIComponent(n)}/history`);
     renderHistory(); renderTiles();
-    toast(`Logged for ${n}` + (S.hist.drift && S.hist.drift.warnings.length ? ': see the drift warnings' : ''),
+    toast(T('Logged for {0}', n) + (S.hist.drift && S.hist.drift.warnings.length ? T(': see the drift warnings') : ''),
       { undo: async () => { S.hist = await api('POST', `api/antennas/${encodeURIComponent(n)}/history/undo`); renderHistory(); renderTiles(); } });
   });
   if (name) await loadHistory(name); else renderHistory();
@@ -1766,28 +1770,28 @@ const HIST_LEVEL = { warn: 'warn', bad: 'bad', info: 'warn' };
 function renderHistory() {
   const box = $('histInfo'); if (!box) return;
   const hv = S.hist;
-  if (!hv || !hv.history.length) { box.innerHTML = `<div class="empty">No measurements logged${hv ? ' for ' + esc(hv.name) : ''} yet.</div>`; return; }
+  if (!hv || !hv.history.length) { box.innerHTML = `<div class="empty">${hv ? T('No measurements logged for {0} yet.', esc(hv.name)) : T('No measurements logged yet.')}</div>`; return; }
   const d = hv.drift, h = hv.history, last = h[h.length - 1];
   const group = h.filter((e) => e.profile === last.profile && e.band === last.band).slice(-40);
   const warns = d ? d.warnings.map((w) => `<div class="wbanner ${HIST_LEVEL[w.level]}"><span class="wi">${w.level === 'info' ? 'i' : '!'}</span><div><b>${esc(w.title)}</b>${esc(w.text)}</div></div>`).join('') : '';
   const z = (e) => fmtZ(e.r, e.x);
   const rows = h.slice(-15).reverse().map((e) => `<tr><td>${new Date(e.measured).toLocaleString()}</td><td>${esc(e.band ? e.band + ' MHz' : e.range)}</td>
-    <td>${e.source === 'file' ? 'file ' + esc(e.file || '') : 'live'}</td><td>${esc(e.kind)}</td><td><b>${e.resFreq ? mhz(e.resFreq) : '–'}</b></td>
+    <td>${e.source === 'file' ? T('file {0}', esc(e.file || '')) : T('live')}</td><td>${esc(e.kind)}</td><td><b>${e.resFreq ? mhz(e.resFreq) : '–'}</b></td>
     <td>${e.swrAtTarget ? swrText(e.swrAtTarget) : '–'}</td><td>${e.worstSWR ? swrText(e.worstSWR) : '–'}</td><td>${e.rl ? e.rl.toFixed(1) : '–'}</td>
     <td>${z(e)}</td><td>${e.q ? e.q.toFixed(0) : '–'}</td><td>${esc(e.cal)}</td></tr>`).join('');
   box.innerHTML = `${warns}<div class="histline">${esc(d ? d.line : '')}</div>
-    <div class="histspark"><canvas id="histRes" aria-label="Resonance per logged measurement"></canvas><canvas id="histSWR" aria-label="Worst SWR per logged measurement"></canvas></div>
-    <div class="small muted">Graphs: the ${group.length} logged measurement${group.length === 1 ? '' : 's'} of the ${esc(last.band ? last.band + ' MHz band' : last.range)} (${esc(last.profile)}), oldest left.</div>
-    <div class="histwrap"><table class="hist"><thead><tr><th>Measured</th><th>Band</th><th>Source</th><th>Logged by</th><th>Resonance MHz</th><th>SWR @ target</th><th>Worst SWR</th><th>RL dB</th><th>R + jX</th><th>Q</th><th>Calibration</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="row"><a class="btn ghost small" href="api/antennas/${encodeURIComponent(hv.name)}/history.csv" download>Export history (CSV)</a>
-      <button id="histUndo" class="ghost small" type="button">Remove the last entry</button></div>`;
+    <div class="histspark"><canvas id="histRes" aria-label="${T('Resonance per logged measurement')}"></canvas><canvas id="histSWR" aria-label="${T('Worst SWR per logged measurement')}"></canvas></div>
+    <div class="small muted">${group.length === 1 ? T('Graphs: the {0} logged measurement of the {1} ({2}), oldest left.', group.length, esc(last.band ? T('{0} MHz band', last.band) : last.range), esc(last.profile)) : T('Graphs: the {0} logged measurements of the {1} ({2}), oldest left.', group.length, esc(last.band ? T('{0} MHz band', last.band) : last.range), esc(last.profile))}</div>
+    <div class="histwrap"><table class="hist"><thead><tr><th>${T('Measured')}</th><th>${T('Band')}</th><th>${T('Source')}</th><th>${T('Logged by')}</th><th>${T('Resonance MHz')}</th><th>${T('SWR @ target')}</th><th>${T('Worst SWR')}</th><th>RL dB</th><th>R + jX</th><th>Q</th><th>${T('Calibration')}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row"><a class="btn ghost small" href="api/antennas/${encodeURIComponent(hv.name)}/history.csv" download>${T('Export history (CSV)')}</a>
+      <button id="histUndo" class="ghost small" type="button">${T('Remove the last entry')}</button></div>`;
   $('histUndo').onclick = () => run(async () => {
-    if (!(await ask('Remove the last entry?', `The measurement of ${new Date(last.measured).toLocaleString()} is removed from the history of ${hv.name}.`, 'Remove'))) return;
+    if (!(await ask(T('Remove the last entry?'), T('The measurement of {0} is removed from the history of {1}.', new Date(last.measured).toLocaleString(), hv.name), T('Remove')))) return;
     S.hist = await api('POST', `api/antennas/${encodeURIComponent(hv.name)}/history/undo`); renderHistory(); renderTiles();
   });
-  drawHistSpark($('histRes'), group.map((e) => e.resFreq / 1e6), 'resonance (MHz)', last.target ? [{ y: last.target / 1e6, label: 'target ' + mhzR(last.target) }] : [], 2);
+  drawHistSpark($('histRes'), group.map((e) => e.resFreq / 1e6), T('resonance (MHz)'), last.target ? [{ y: last.target / 1e6, label: T('target {0}', mhzR(last.target)) }] : [], 2);
   const hasWorst = group.some((e) => e.worstSWR);
-  drawHistSpark($('histSWR'), group.map((e) => (hasWorst ? e.worstSWR : e.swrAtTarget)), hasWorst ? 'worst SWR in band' : 'SWR at target',
+  drawHistSpark($('histSWR'), group.map((e) => (hasWorst ? e.worstSWR : e.swrAtTarget)), hasWorst ? T('worst SWR in band') : T('SWR at target'),
     [{ y: goodLim(lim()), label: String(+goodLim(lim()).toFixed(2)) }, { y: lim(), label: String(+lim().toFixed(2)) }], 2);
 }
 // drawHistSpark draws one small series (one point per logged measurement).
@@ -1797,7 +1801,7 @@ function drawHistSpark(cv, ys, title, lines, dec) {
   const vals = ys.filter((v) => v > 0);
   ctx.font = '11px system-ui, sans-serif';
   ctx.fillStyle = css('--ink2'); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(title, 6, 4);
-  if (!vals.length) { ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.fillText('no data', w / 2, h / 2); return; }
+  if (!vals.length) { ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.fillText(T('no data'), w / 2, h / 2); return; }
   let lo = Math.min(...vals), hi = Math.max(...vals);
   for (const l of lines) if (Math.abs(l.y - (lo + hi) / 2) < Math.max(hi - lo, Math.abs(hi) * 0.01) * 2) { lo = Math.min(lo, l.y); hi = Math.max(hi, l.y); }
   const pad = Math.max((hi - lo) * 0.15, Math.abs(hi) * 0.002, 0.05); lo -= pad; hi += pad;
@@ -1822,14 +1826,14 @@ $('histClose').onclick = () => { $('histView').hidden = true; lockBody(); };
 // (tuning of each antenna against TUNE's target, lot statistics, outliers)
 // and runs auto-capture on the live sweeps; this view shows it.
 const BSTATUS = { tuned: 'good', ok: 'good', shorten: 'ok', lengthen: 'ok', bad: 'bad', none: 'bad' };
-const BGRADE = { fine: 'FINE', worth: 'WORTH CORRECTING', must: 'MUST CORRECT' };
+const BGRADE = { fine: T('FINE'), worth: T('WORTH CORRECTING'), must: T('MUST CORRECT') };
 function bview() { return !$('batchView').hidden; }
 function hexA(c, a) { // '#2a78d6' → rgba with alpha
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c.trim());
   return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : c;
 }
 async function openBatch() {
-  if (S.state.tune.active) throw new Error('close TUNE first');
+  if (S.state.tune.active) throw new Error(T('close TUNE first'));
   $('batchView').hidden = false; lockBody();
   S.batchKey = '';
   await loadTrimList();
@@ -1854,28 +1858,27 @@ async function renderBatchHome() {
   try { list = await api('GET', 'api/batches'); } catch { /* none */ }
   const st = S.state, p = currentProfile();
   const okProf = p && !p.identify && (st.config.bands || []).length;
-  const def = (p && !p.identify ? p.label + ' ' : '') + 'lot ' + new Date().toISOString().slice(0, 10);
+  const def = (p && !p.identify ? p.label + ' ' : '') + T('lot {0}', new Date().toISOString().slice(0, 10));
   const rows = list.map((b) => `<tr><td><b>${esc(b.name)}</b></td><td>${esc(b.label)}</td><td class="num">${b.n}</td>
       <td class="num">${b.n ? `${b.ok}/${b.n}` : '–'}</td><td>${b.grade ? `<span class="bgrade ${b.grade}">${BGRADE[b.grade]}</span>` : '–'}</td><td>${new Date(b.updated).toLocaleString()}</td>
-      <td><span class="bact"><button type="button" class="primary" data-open="${esc(b.id)}">Open</button>
-      <button type="button" class="ghost" data-del="${esc(b.id)}" data-name="${esc(b.name)}">Delete</button></span></td></tr>`).join('');
-  $('batchBody').innerHTML = `<div class="step">Test a lot of antennas</div>
-    <div class="stepsub">Measure each antenna of a lot (made or bought together) one after the other on one band profile.
-      You see whether each one covers the band at the SWR limit of the acceptance setting and with how much margin (with the trim that would centre it), and how consistent the lot is: mean offset, spread, outliers.</div>
-    ${list.length ? `<div class="bwrap"><table class="bants blist"><thead><tr><th>Batch</th><th>Profile</th><th class="num">Antennas</th><th class="num">OK</th><th>Lot</th><th>Updated</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
-    <h3 style="margin:10px 0 0">New batch on the ${okProf ? esc(p.label + ' MHz profile') : 'current profile'}</h3>
-    ${okProf ? '' : '<div class="wbanner warn"><span class="wi">!</span><div><b>Pick a band profile first</b>Tap 433, 869 or 915: a batch is measured on one band profile (Find only identifies antennas).</div></div>'}
+      <td><span class="bact"><button type="button" class="primary" data-open="${esc(b.id)}">${T('Open')}</button>
+      <button type="button" class="ghost" data-del="${esc(b.id)}" data-name="${esc(b.name)}">${T('Delete')}</button></span></td></tr>`).join('');
+  $('batchBody').innerHTML = `<div class="step">${T('Test a lot of antennas')}</div>
+    <div class="stepsub">${T('Measure each antenna of a lot (made or bought together) one after the other on one band profile. You see whether each one covers the band at the SWR limit of the acceptance setting and with how much margin (with the trim that would centre it), and how consistent the lot is: mean offset, spread, outliers.')}</div>
+    ${list.length ? `<div class="bwrap"><table class="bants blist"><thead><tr><th>${T('Batch')}</th><th>${T('Profile')}</th><th class="num">${T('Antennas')}</th><th class="num">${T('OK')}</th><th>${T('Lot')}</th><th>${T('Updated')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+    <h3 style="margin:10px 0 0">${okProf ? T('New batch on the {0} MHz profile', esc(p.label)) : T('New batch on the current profile')}</h3>
+    ${okProf ? '' : `<div class="wbanner warn"><span class="wi">!</span><div><b>${T('Pick a band profile first')}</b>${T('Tap 433, 869 or 915: a batch is measured on one band profile (Find only identifies antennas).')}</div></div>`}
     <div class="bnew">
-      <label class="wide">Batch name *<input id="bnName" maxlength="80" value="${esc(def)}" placeholder="e.g. 869 whip lot A"></label>
-      <label>Element length (mm, optional)<input id="bnLen" type="number" min="0" step="0.1" placeholder="for trim advice in mm"></label>
-      <label>Learnt MHz/mm from trim log (optional)<select id="bnTrim"><option value="">none</option>${S.trimList.map((t) => `<option>${esc(t.name)}</option>`).join('')}</select></label>
-      <label class="wide">Notes<textarea id="bnNotes" maxlength="2000" placeholder="e.g. 25 pcs bought 2026-10, measured in free air on a 10 cm RG316 pigtail"></textarea></label>
+      <label class="wide">${T('Batch name *')}<input id="bnName" maxlength="80" value="${esc(def)}" placeholder="${T('e.g. 869 whip lot A')}"></label>
+      <label>${T('Element length (mm, optional)')}<input id="bnLen" type="number" min="0" step="0.1" placeholder="${T('for trim advice in mm')}"></label>
+      <label>${T('Learnt MHz/mm from trim log (optional)')}<select id="bnTrim"><option value="">${T('none')}</option>${S.trimList.map((t) => `<option>${esc(t.name)}</option>`).join('')}</select></label>
+      <label class="wide">${T('Notes')}<textarea id="bnNotes" maxlength="2000" placeholder="${T('e.g. 25 pcs bought 2026-10, measured in free air on a 10 cm RG316 pigtail')}"></textarea></label>
       ${linkField('bnLink')}
-      <div class="wide">${photoBox('bnPhoto', 'Photo of the lot (optional)')}</div>
+      <div class="wide">${photoBox('bnPhoto', T('Photo of the lot (optional)'))}</div>
       ${smallPrintFields('bn_')}
     </div>
-    <div class="row"><button id="bnGo" class="primary bigbtn" type="button" ${okProf ? '' : 'disabled'}>Start batch</button>
-      <button id="bnImport" class="ghost" type="button">Import a batch (JSON)</button></div>`;
+    <div class="row"><button id="bnGo" class="primary bigbtn" type="button" ${okProf ? '' : 'disabled'}>${T('Start batch')}</button>
+      <button id="bnImport" class="ghost" type="button">${T('Import a batch (JSON)')}</button></div>`;
   S.bnPhoto = '';
   bindLink('bnLink');
   bindPhoto('bnPhoto', 'batchView', () => S.bnPhoto, (v) => { S.bnPhoto = v; });
@@ -1884,12 +1887,12 @@ async function renderBatchHome() {
     S.batch = await api('POST', 'api/batches', { name: $('bnName').value.trim(), notes: $('bnNotes').value, lengthMm: len > 0 ? len : 0, trim: $('bnTrim').value,
       link: linkValue('bnLink'), photo: S.bnPhoto || '', ...(await smallPrintValues('bn_')) });
     S.batchKey = ''; renderBatch();
-    toast('Batch started: connect the first antenna and tap Capture');
+    toast(T('Batch started: connect the first antenna and tap Capture'));
   });
   $('bnImport').onclick = () => { $('batchImportFile').value = ''; $('batchImportFile').click(); };
   for (const b of document.querySelectorAll('#batchBody [data-open]')) b.onclick = () => run(() => selectBatch(b.dataset.open));
   for (const b of document.querySelectorAll('#batchBody [data-del]')) b.onclick = () => run(async () => {
-    if (!(await ask(`Delete batch "${b.dataset.name}"?`, `Its captures are removed from ${HOST ? 'this browser' : 'the data directory'} (Undo brings it back).`, 'Delete'))) return;
+    if (!(await ask(T('Delete batch "{0}"?', b.dataset.name), T('Its captures are removed from {0} (Undo brings it back).', HOST ? T('this browser') : T('the data directory')), T('Delete')))) return;
     const id = b.dataset.del;
     const r = await api('DELETE', 'api/batches/' + encodeURIComponent(id));
     await renderBatchHome();
@@ -1898,7 +1901,7 @@ async function renderBatchHome() {
 }
 $('batchImportFile').onchange = (e) => run(async () => {
   const f = e.target.files[0]; if (!f) return;
-  const resp = await fetch('api/batches/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await f.text() });
+  const resp = await fetch('api/batches/import', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EasyVNA-Lang': LANG }, body: await f.text() });
   const r = await resp.json();
   if (!resp.ok) throw new Error(r.error || resp.statusText);
   S.batch = r.batch; S.batchKey = ''; renderBatch();
@@ -1906,15 +1909,18 @@ $('batchImportFile').onchange = (e) => run(async () => {
 });
 
 // The open batch.
+let bpKind = ''; // why batchProblem() is not empty: 'none' (no sweep), 'wrong' (file or other profile), '' (other)
 function batchProblem() {
   const b = S.batch, r = S.res;
+  bpKind = '';
   if (!b) return '';
-  if (S.state.tune.active) return 'TUNE is open: close it to capture.';
-  if (!r) return `No sweep yet: tap ${b.profile}.`;
-  if (r.batch && r.batch.id === b.id && r.batch.problem) return r.batch.problem;
-  if (r.source) return 'A measurement opened from a file is not captured: sweep the antenna.';
+  if (S.state.tune.active) return T('TUNE is open: close it to capture.');
+  if (!r) { bpKind = 'none'; return T('No sweep yet: tap {0}.', b.profile); }
+  if (r.batch && r.batch.id === b.id && r.batch.problem) { bpKind = r.batch.problemKind || ''; return r.batch.problem; }
+  if (r.source) { bpKind = 'wrong'; return T('A measurement opened from a file is not captured: sweep the antenna.'); }
   if (r.config.profile !== b.profile || r.freq.length !== b.points || r.config.start !== b.start || r.config.stop !== b.stop) {
-    return `This batch uses the ${b.label} (${mhzR(b.start)}–${mhzR(b.stop)} MHz, ${b.points} points); the current sweep is ${r.config.profile} (${mhzR(r.config.start)}–${mhzR(r.config.stop)} MHz): tap ${b.profile} first.`;
+    bpKind = 'wrong';
+    return T('This batch uses the {0} ({1}–{2} MHz, {3} points); the current sweep is {4} ({5}–{6} MHz): tap {7} first.', b.label, mhzR(b.start), mhzR(b.stop), b.points, r.config.profile, mhzR(r.config.start), mhzR(r.config.stop), b.profile);
   }
   return '';
 }
@@ -1934,80 +1940,80 @@ function renderBatch() {
   const linkMenu = (a) => {
     const others = firsts.filter((f) => f.pos !== a.pos);
     if (!others.length && a.versions < 2) return '';
-    return `<select class="blink" data-link="${a.id}" aria-label="Same antenna as" title="This capture is the same physical antenna as another one, adjusted (trimmed, bent…), or not"><option value="">Same as…</option>
-      ${others.map((f) => `<option value="${f.id}">same antenna as ${esc(f.label)} (${f.pos})</option>`).join('')}${a.versions > 1 ? '<option value="unlink">not the same antenna (unlink)</option>' : ''}</select>`;
+    return `<select class="blink" data-link="${a.id}" aria-label="${T('Same antenna as')}" title="${T('This capture is the same physical antenna as another one, adjusted (trimmed, bent…), or not')}"><option value="">${T('Same as…')}</option>
+      ${others.map((f) => `<option value="${f.id}">${T('same antenna as {0} ({1})', esc(f.label), f.pos)}</option>`).join('')}${a.versions > 1 ? `<option value="unlink">${T('not the same antenna (unlink)')}</option>` : ''}</select>`;
   };
   const rows = b.antennas.map((a) => {
     const m = a.metrics, t = m.tuning;
     const cls = [a.id === lastID ? 'blast' : '', a.current ? '' : 'bsup', a.ver > 0 ? 'bver' : '', a.step ? 'bvgrp' : ''].filter(Boolean).join(' ');
-    const sup = a.current ? '' : ' <span class="btag" title="An adjusted version of this antenna was captured later: this capture is not in the lot figures">superseded</span>';
-    const row = `<tr class="${cls}" data-id="${a.id}"><td class="bno" title="Antenna ${a.pos} of the lot${a.versions > 1 ? `, version ${a.ver + 1} of ${a.versions}` : ''} (capture ${a.id})">${esc(a.no)}</td>
-      <td><input class="blabel" data-label="${a.id}" value="${esc(a.label)}" maxlength="40" aria-label="Label of antenna ${esc(a.no)}" title="Label or serial number: click to edit"></td>
+    const sup = a.current ? '' : ` <span class="btag" title="${T('An adjusted version of this antenna was captured later: this capture is not in the lot figures')}">${T('superseded')}</span>`;
+    const row = `<tr class="${cls}" data-id="${a.id}"><td class="bno" title="${T('Antenna {0} of the lot{1} (capture {2})', a.pos, a.versions > 1 ? T(', version {0} of {1}', a.ver + 1, a.versions) : '', a.id)}">${esc(a.no)}</td>
+      <td><input class="blabel" data-label="${a.id}" value="${esc(a.label)}" maxlength="40" aria-label="${T('Label of antenna {0}', esc(a.no))}" title="${T('Label or serial number: click to edit')}"></td>
       <td title="${esc(t.detail)}"><span class="bst ${BSTATUS[t.status]}">${esc(t.text)}</span>${sup}</td>
       <td class="num${outl(m, 'res')}">${m.found ? mhz(m.resFreq) : '–'}</td>
       <td class="num${outl(m, 'res')}">${m.found ? sgn(m.offset / 1e6, 2) + ` <span class="muted">(${sgn(m.offsetPct, 2)} %)</span>` : '–'}</td>
       <td class="num${outl(m, 'swrTarget')}">${swrText(m.swrTarget)}</td><td class="num${outl(m, 'worstSWR')}">${m.worstSWR ? swrText(m.worstSWR) : '–'}</td>
       <td class="num${outl(m, 'bw2')}">${m.bw2 ? (m.bw2Open ? '≥ ' : '') + (m.bw2 / 1e6).toFixed(1) : '–'}</td><td class="num${outl(m, 'rlTarget')}">${m.rlTarget.toFixed(1)}</td>
-      <td>${badge(m.verdict).replace('? CHECK', VLABEL[m.verdict] || m.verdict)} <span class="muted">${(m.pctBelowLimit != null ? m.pctBelowLimit : m.pctBelow2).toFixed(0)} %</span></td>
+      <td>${badge(m.verdict).replace(T('? CHECK'), VLABEL[m.verdict] || m.verdict)} <span class="muted">${(m.pctBelowLimit != null ? m.pctBelowLimit : m.pctBelow2).toFixed(0)} %</span></td>
       <td class="num">${m.margin && m.margin.ok ? Math.min(999, Math.round(m.margin.usedPct)) + ' %' : '–'}</td>
-      <td class="${a.calOK ? '' : 'bad'}" style="${a.calOK ? '' : 'color:var(--bad-ink)'}">${esc(a.cal)}${a.auto ? ' <span class="muted">· auto</span>' : ''}${a.redone ? ` <span class="muted">· redone ${a.redone}×</span>` : ''}${a.rep ? ` <span class="muted brep">· ×${a.rep.n}${a.rep.mode === 'reseat' ? ' re-seated' : ''}, σ ${(a.rep.resSD / 1e6).toFixed(2)} MHz</span>` : ''}</td>
-      <td><span class="bact"><button type="button" class="ghost" data-redo="${a.id}" title="Measure this capture again and replace it (connect the antenna first)">Redo</button>
-      <button type="button" class="ghost" data-adj="${a.id}" title="Capture the antenna again after trimming or bending it: a new version, the earlier capture is kept">Adjusted…</button>
+      <td class="${a.calOK ? '' : 'bad'}" style="${a.calOK ? '' : 'color:var(--bad-ink)'}">${esc(a.cal)}${a.auto ? ` <span class="muted">· ${T('auto')}</span>` : ''}${a.redone ? ` <span class="muted">${T('· redone {0}×', a.redone)}</span>` : ''}${a.rep ? ` <span class="muted brep">${T('· ×{0}{1}, σ {2} MHz', a.rep.n, a.rep.mode === 'reseat' ? ' ' + T('re-seated') : '', (a.rep.resSD / 1e6).toFixed(2))}</span>` : ''}</td>
+      <td><span class="bact"><button type="button" class="ghost" data-redo="${a.id}" title="${T('Measure this capture again and replace it (connect the antenna first)')}">${T('Redo')}</button>
+      <button type="button" class="ghost" data-adj="${a.id}" title="${T('Capture the antenna again after trimming or bending it: a new version, the earlier capture is kept')}">${T('Adjusted…')}</button>
       ${linkMenu(a)}
-      <button type="button" class="ghost" data-rm="${a.id}" aria-label="Delete ${esc(a.label)}">×</button></span></td></tr>`;
+      <button type="button" class="ghost" data-rm="${a.id}" aria-label="${T('Delete {0}', esc(a.label))}">×</button></span></td></tr>`;
     if (!a.step) return row;
     const s2 = a.step, i = s2.text.indexOf(': ');
     return row + `<tr class="bdelta" data-step="${a.id}"><td></td><td colspan="12">↳ <b>${esc(s2.antenna)}</b>: ${esc(i > 0 ? s2.text.slice(i + 2) : s2.text)}${s2.mhzPerMm ? ` <span class="muted">· ${s2.mhzPerMm.toFixed(2)} MHz/mm</span>` : ''}
-      <button type="button" class="ghost small" data-adjedit="${a.id}" title="What was changed on the antenna, and the trim in mm (used to learn MHz/mm)">Edit</button></td></tr>`;
+      <button type="button" class="ghost small" data-adjedit="${a.id}" title="${T('What was changed on the antenna, and the trim in mm (used to learn MHz/mm)')}">${T('Edit')}</button></td></tr>`;
   }).join('');
   const stats = sm.stats.map((s) => `<tr><td>${esc(s.label)}${s.unit ? ` <span class="muted">(${esc(s.unit)})</span>` : ''}</td><td class="num">${s.n}</td>
       ${s.n ? `<td class="num">${s.mean.toFixed(s.dec)}</td><td class="num">${s.n > 1 ? s.sd.toFixed(s.dec + 1) : '–'}</td><td class="num">${s.min.toFixed(s.dec)}</td><td class="num">${s.max.toFixed(s.dec)}</td><td class="num">${s.spread.toFixed(s.dec)}</td>` : '<td class="num">–</td>'.repeat(5)}
       <td>${s.outliers.length ? s.outliers.map((id) => '<b>' + esc((b.antennas.find((a) => a.id === id) || { label: '#' + id }).label) + '</b>').join(', ') : '–'}</td></tr>`).join('');
   const tcls = !n ? '' : sm.grade === 'fine' ? 'good' : sm.grade === 'must' ? 'bad' : 'ok';
   $('batchBody').innerHTML = `<div class="bhead"><div style="flex:1;min-width:260px">
-      <input id="bvName" class="bname" value="${esc(b.name)}" maxlength="80" aria-label="Batch name" title="Click to rename">
-      <div class="stepsub">${esc(b.label)} · ${mhzR(b.start)}–${mhzR(b.stop)} MHz · target <b>${mhz(b.target)} MHz</b> (TUNE's fine aim ± ${(sm.aimHz / 1e6).toFixed(2)})${b.lengthMm ? ` · element ${b.lengthMm} mm` : ''}${b.trim ? ` · MHz/mm from ${esc(b.trim)}` : ''}${b.link ? ' · ' + linkHTML(b.link, b.linkText) : ''}</div>
-      <div class="bcrit" id="bvCrit">${esc(sm.criteria)} <button type="button" class="ghost small" id="bvAcc">Acceptance…</button></div></div>
-    ${b.photo ? `<img class="bphoto" src="${esc(b.photo)}" alt="Photo of the lot">` : ''}
-    <div class="row"><button id="bvSheet" class="primary" type="button" ${n ? '' : 'disabled'} title="One printable page: Ctrl+P here does the same">Batch sheet</button>
+      <input id="bvName" class="bname" value="${esc(b.name)}" maxlength="80" aria-label="${T('Batch name')}" title="${T('Click to rename')}">
+      <div class="stepsub">${esc(b.label)} · ${mhzR(b.start)}–${mhzR(b.stop)} MHz · ${T('target <b>{0} MHz</b> (TUNE\'s fine aim ± {1})', mhz(b.target), (sm.aimHz / 1e6).toFixed(2))}${b.lengthMm ? ` · ${T('element {0} mm', b.lengthMm)}` : ''}${b.trim ? ` · ${T('MHz/mm from {0}', esc(b.trim))}` : ''}${b.link ? ' · ' + linkHTML(b.link, b.linkText) : ''}</div>
+      <div class="bcrit" id="bvCrit">${esc(sm.criteria)} <button type="button" class="ghost small" id="bvAcc">${T('Acceptance…')}</button></div></div>
+    ${b.photo ? `<img class="bphoto" src="${esc(b.photo)}" alt="${T('Photo of the lot')}">` : ''}
+    <div class="row"><button id="bvSheet" class="primary" type="button" ${n ? '' : 'disabled'} title="${T('One printable page: Ctrl+P here does the same')}">${T('Batch sheet')}</button>
       <a class="btn ghost small" href="api/batches/${encodeURIComponent(b.id)}/csv" download>CSV</a>
       <a class="btn ghost small" href="api/batches/${encodeURIComponent(b.id)}/json" download>JSON</a>
-      <button id="bvAll" class="ghost small" type="button">All batches</button></div></div>
+      <button id="bvAll" class="ghost small" type="button">${T('All batches')}</button></div></div>
     <div id="bvProblem" class="wbanner warn" hidden></div>
-    <div class="bcap"><button id="bvCapture" class="primary bigbtn" type="button">Capture ${esc(b.next || '#' + (n + 1))}</button>
-      <input id="bvLabel" maxlength="40" placeholder="label / serial (optional)" aria-label="Label of the next antenna">
-      <span class="mctl" title="Measure each antenna several times and keep the average (the repeatability is shown)"><select id="bvN" aria-label="Sweeps per antenna">${[1, 3, 5, 10].map((v) => `<option value="${v}" ${v === batchN() ? 'selected' : ''}>×${v}</option>`).join('')}</select>
-        <label class="small check"><input type="checkbox" id="bvReseat" ${store('measureReseat') === '1' ? 'checked' : ''}> re-seat</label></span>
-      <button id="bvAuto" class="toggle" type="button" aria-pressed="${st.batch.auto}" title="Capture each new antenna by itself once it is steady (uses LIVE and HOLD's motion detector)"><i class="led"></i>Auto-capture</button>
-      ${lot ? `<button id="bvNext" class="ghost" type="button" title="Simulator: unscrew this antenna and connect the next one of the lot">Next simulated antenna</button>
-      <button id="bvTrim" class="ghost" type="button" title="Simulator: cut ${SIM_TRIM_MM} mm off the connected antenna (its resonance rises by the simulated element's MHz/mm); then capture it with Adjusted… on its row">Trim simulated antenna ${SIM_TRIM_MM} mm</button>` : ''}
-      ${b.hasUndo ? '<button id="bvUndo" class="ghost small" type="button">Undo last change</button>' : ''}
-      <span id="bvAutoStatus" class="hstatus"></span><span class="muted small">Key <b>C</b>: capture</span></div>
-    <div class="bsum"><div class="btally ${tcls}"><div class="tl">${auto ? 'Cover the band' : 'Tuned'}</div><div class="hv" id="bvTally">${auto ? sm.ok : sm.tuned}<small> / ${n}</small></div>
-        <div class="small muted">PASS ${sm.yield.good} · OK ${sm.yield.ok} · FAIL ${sm.yield.bad}${auto ? ` · ${sm.tuned} on the aim` : ''}</div></div>
+    <div class="bcap"><button id="bvCapture" class="primary bigbtn" type="button">${T('Capture {0}', esc(b.next || '#' + (n + 1)))}</button>
+      <input id="bvLabel" maxlength="40" placeholder="${T('label / serial (optional)')}" aria-label="${T('Label of the next antenna')}">
+      <span class="mctl" title="${T('Measure each antenna several times and keep the average (the repeatability is shown)')}"><select id="bvN" aria-label="${T('Sweeps per antenna')}">${[1, 3, 5, 10].map((v) => `<option value="${v}" ${v === batchN() ? 'selected' : ''}>×${v}</option>`).join('')}</select>
+        <label class="small check"><input type="checkbox" id="bvReseat" ${store('measureReseat') === '1' ? 'checked' : ''}> ${T('re-seat')}</label></span>
+      <button id="bvAuto" class="toggle" type="button" aria-pressed="${st.batch.auto}" title="${T('Capture each new antenna by itself once it is steady (uses LIVE and HOLD\'s motion detector)')}"><i class="led"></i>${T('Auto-capture')}</button>
+      ${lot ? `<button id="bvNext" class="ghost" type="button" title="${T('Simulator: unscrew this antenna and connect the next one of the lot')}">${T('Next simulated antenna')}</button>
+      <button id="bvTrim" class="ghost" type="button" title="${T('Simulator: cut {0} mm off the connected antenna (its resonance rises by the simulated element\'s MHz/mm); then capture it with Adjusted… on its row', SIM_TRIM_MM)}">${T('Trim simulated antenna {0} mm', SIM_TRIM_MM)}</button>` : ''}
+      ${b.hasUndo ? `<button id="bvUndo" class="ghost small" type="button">${T('Undo last change')}</button>` : ''}
+      <span id="bvAutoStatus" class="hstatus"></span><span class="muted small">${T('Key <b>C</b>: capture')}</span></div>
+    <div class="bsum"><div class="btally ${tcls}"><div class="tl">${auto ? T('Cover the band') : T('Tuned')}</div><div class="hv" id="bvTally">${auto ? sm.ok : sm.tuned}<small> / ${n}</small></div>
+        <div class="small muted">${T('PASS {0} · OK {1} · FAIL {2}', sm.yield.good, sm.yield.ok, sm.yield.bad)}${auto ? ` · ${T('{0} on the aim', sm.tuned)}` : ''}</div></div>
       <div class="bconcl">${sm.grade ? `<span class="bgrade ${sm.grade}" id="bvGrade">${BGRADE[sm.grade]}</span>` : ''}${sm.conclusion.map((l) => `<p${l === sm.adjustLine ? ' class="badj"' : ''}>${esc(l)}</p>`).join('')}<p class="tl">${esc(sm.tuningLine)}.</p>
-        ${sm.learnt ? `<p class="blearnt" id="bvLearnt">${esc(sm.learnt.text.charAt(0).toUpperCase() + sm.learnt.text.slice(1))}${sm.learnt.mhzPerMm ? ': the trim advice uses it' : ''}.</p>` : ''}</div></div>
-    <canvas id="bvPlot" class="plot batchplot" aria-label="SWR of every captured antenna with the live trace"></canvas>
-    <canvas id="bvStrip" class="plot batchstrip" aria-label="Resonance of each antenna, target and tolerance window"></canvas>
-    <div class="blegend"><span>thin: captured antennas · band: min / max of the lot · thick: live</span><span style="color:var(--series2)">dashed: statistical outlier</span>${sm.adjusted ? '<span class="muted">light dotted: as received, before adjustment</span>' : ''}</div>
-    <h3 style="margin:4px 0 0">Antennas</h3>
-    ${nCap ? `<div class="bwrap"><table class="bants"><thead><tr><th title="Position in the lot; 2a, 2b: versions of antenna 2 (as received, adjusted)">#</th><th>Label</th><th>Tuning</th><th class="num">Resonance</th><th class="num">Offset MHz</th><th class="num">SWR@tgt</th><th class="num">Worst</th><th class="num">BW&lt;2</th><th class="num">RL dB</th><th>Band</th><th class="num">Margin used</th><th>Calibration</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="small muted">${sm.adjusted ? `${n} antennas, ${nCap} captures: the lot figures use the current version of each antenna (2a, 2b: versions; superseded ones are greyed). ` : ''}${esc(sm.slope)}. ◆ = statistical outlier for that figure (|x − median| &gt; 3.5 × 1.4826 × MAD, from 3 antennas on): unlike the rest of the lot, which is not the same as off target.</div>` : '<div class="empty">No antenna yet: connect the first one and tap <b>Capture #1</b>.</div>'}
-    <h3 style="margin:4px 0 0">Lot statistics${sm.adjusted ? ' <span class="muted small">· current version of each antenna</span>' : ''}</h3>
-    <div class="bwrap"><table class="bstats"><thead><tr><th>Statistic</th><th class="num">n</th><th class="num">mean</th><th class="num">SD</th><th class="num">min</th><th class="num">max</th><th class="num">spread</th><th>outliers</th></tr></thead><tbody>${stats}</tbody></table></div>
-    <label class="stepsub">Notes<textarea id="bvNotes" maxlength="2000">${esc(b.notes || '')}</textarea></label>
-    <details class="panel" id="bvMore"><summary>Photo &amp; link of the lot</summary><div class="sheetform">${linkField('bvLink', b.link)}<div class="wide">${photoBox('bvPhoto', 'Photo of the lot (optional)')}</div>${smallPrintFields('bv_', b.photoCaption, b.linkNote || '')}</div>
-      <div class="row"><button id="bvMoreSave" class="primary" type="button">Save photo &amp; link</button></div></details>`;
+        ${sm.learnt ? `<p class="blearnt" id="bvLearnt">${esc(sm.learnt.text.charAt(0).toUpperCase() + sm.learnt.text.slice(1))}${sm.learnt.mhzPerMm ? T(': the trim advice uses it') : ''}.</p>` : ''}</div></div>
+    <canvas id="bvPlot" class="plot batchplot" aria-label="${T('SWR of every captured antenna with the live trace')}"></canvas>
+    <canvas id="bvStrip" class="plot batchstrip" aria-label="${T('Resonance of each antenna, target and tolerance window')}"></canvas>
+    <div class="blegend"><span>${T('thin: captured antennas · band: min / max of the lot · thick: live')}</span><span style="color:var(--series2)">${T('dashed: statistical outlier')}</span>${sm.adjusted ? `<span class="muted">${T('light dotted: as received, before adjustment')}</span>` : ''}</div>
+    <h3 style="margin:4px 0 0">${T('Antennas')}</h3>
+    ${nCap ? `<div class="bwrap"><table class="bants"><thead><tr><th title="${T('Position in the lot; 2a, 2b: versions of antenna 2 (as received, adjusted)')}">#</th><th>${T('Label')}</th><th>${T('Tuning')}</th><th class="num">${T('Resonance')}</th><th class="num">${T('Offset MHz')}</th><th class="num">${T('SWR@tgt')}</th><th class="num">${T('Worst')}</th><th class="num">${T('BW&lt;2')}</th><th class="num">RL dB</th><th>${T('Band')}</th><th class="num">${T('Margin used')}</th><th>${T('Calibration')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="small muted">${sm.adjusted ? T('{0} antennas, {1} captures: the lot figures use the current version of each antenna (2a, 2b: versions; superseded ones are greyed).', n, nCap) + ' ' : ''}${esc(sm.slope)}. ${T('◆ = statistical outlier for that figure (|x − median| &gt; 3.5 × 1.4826 × MAD, from 3 antennas on): unlike the rest of the lot, which is not the same as off target.')}</div>` : `<div class="empty">${T('No antenna yet: connect the first one and tap <b>Capture #1</b>.')}</div>`}
+    <h3 style="margin:4px 0 0">${T('Lot statistics')}${sm.adjusted ? ` <span class="muted small">· ${T('current version of each antenna')}</span>` : ''}</h3>
+    <div class="bwrap"><table class="bstats"><thead><tr><th>${T('Statistic')}</th><th class="num">n</th><th class="num">${T('mean')}</th><th class="num">${T('SD')}</th><th class="num">min</th><th class="num">max</th><th class="num">${T('spread')}</th><th>${T('outliers')}</th></tr></thead><tbody>${stats}</tbody></table></div>
+    <label class="stepsub">${T('Notes')}<textarea id="bvNotes" maxlength="2000">${esc(b.notes || '')}</textarea></label>
+    <details class="panel" id="bvMore"><summary>${T('Photo &amp; link of the lot')}</summary><div class="sheetform">${linkField('bvLink', b.link)}<div class="wide">${photoBox('bvPhoto', T('Photo of the lot (optional)'))}</div>${smallPrintFields('bv_', b.photoCaption, b.linkNote || '')}</div>
+      <div class="row"><button id="bvMoreSave" class="primary" type="button">${T('Save photo &amp; link')}</button></div></details>`;
   const bid = encodeURIComponent(b.id);
-  $('bvName').onchange = () => run(async () => { S.batch = await api('PUT', 'api/batches/' + bid, { name: $('bvName').value }); toast('Batch renamed'); renderTiles(); });
+  $('bvName').onchange = () => run(async () => { S.batch = await api('PUT', 'api/batches/' + bid, { name: $('bvName').value }); toast(T('Batch renamed')); renderTiles(); });
   S.bvPhoto = b.photo || '';
   bindLink('bvLink');
   bindPhoto('bvPhoto', 'batchView', () => S.bvPhoto, (v) => { S.bvPhoto = v; });
   $('bvMoreSave').onclick = () => run(async () => {
     S.batch = await api('PUT', 'api/batches/' + bid, { link: linkValue('bvLink'), photo: S.bvPhoto || '', ...(await smallPrintValues('bv_')) });
-    S.batchKey = ''; renderBatch(); toast('Photo and link saved');
+    S.batchKey = ''; renderBatch(); toast(T('Photo and link saved'));
   });
-  $('bvNotes').onchange = () => run(async () => { S.batch = await api('PUT', 'api/batches/' + bid, { notes: $('bvNotes').value }); toast('Notes saved'); });
+  $('bvNotes').onchange = () => run(async () => { S.batch = await api('PUT', 'api/batches/' + bid, { notes: $('bvNotes').value }); toast(T('Notes saved')); });
   $('bvCapture').onclick = () => run(() => batchCapture());
   $('bvN').onchange = () => store('batchN', $('bvN').value);
   $('bvReseat').onchange = () => store('measureReseat', $('bvReseat').checked ? '1' : '0');
@@ -2019,7 +2025,7 @@ function renderBatch() {
     if (on && !r.state.continuous) await api('POST', 'api/continuous', { on: true });
   });
   const nx = $('bvNext'); if (nx) nx.onclick = () => run(nextSimulated);
-  const u = $('bvUndo'); if (u) u.onclick = () => run(async () => { const r = await api('POST', `api/batches/${bid}/undo`); S.batch = r.batch; S.batchKey = ''; renderBatch(); toast('Restored'); });
+  const u = $('bvUndo'); if (u) u.onclick = () => run(async () => { const r = await api('POST', `api/batches/${bid}/undo`); S.batch = r.batch; S.batchKey = ''; renderBatch(); toast(T('Restored')); });
   $('bvAll').onclick = () => run(async () => { S.batch = null; await renderBatchHome(); });
   $('bvSheet').onclick = () => run(printBatchSheet);
   for (const i of document.querySelectorAll('#batchBody [data-label]')) i.onchange = () => run(async () => {
@@ -2029,23 +2035,23 @@ function renderBatch() {
   for (const x of document.querySelectorAll('#batchBody [data-rm]')) x.onclick = () => run(async () => {
     const r = await api('DELETE', `api/batches/${bid}/antennas/${x.dataset.rm}`);
     S.batch = r.batch; S.batchKey = ''; renderBatch();
-    toast(r.message, { undo: async () => { const u2 = await api('POST', `api/batches/${bid}/undo`); S.batch = u2.batch; S.batchKey = ''; renderBatch(); toast('Restored'); } });
+    toast(r.message, { undo: async () => { const u2 = await api('POST', `api/batches/${bid}/undo`); S.batch = u2.batch; S.batchKey = ''; renderBatch(); toast(T('Restored')); } });
   });
   for (const x of document.querySelectorAll('#batchBody [data-redo]')) x.onclick = () => run(async () => {
     const a = b.antennas.find((y) => y.id === Number(x.dataset.redo));
-    if (!(await ask(`Measure ${a.label} again?`, `Connect ${a.label} now. Its capture is replaced by a new measurement (Undo restores the old one).`, 'Measure again'))) return;
+    if (!(await ask(T('Measure {0} again?', a.label), T('Connect {0} now. Its capture is replaced by a new measurement (Undo restores the old one).', a.label), T('Measure again')))) return;
     await batchCapture({ replace: a.id });
   });
   // Adjusted…: a new version of this antenna (the earlier captures stay).
   for (const x of document.querySelectorAll('#batchBody [data-adj]')) x.onclick = () => run(async () => {
     const a = b.antennas.find((y) => y.id === Number(x.dataset.adj));
     const root = firsts.find((f) => f.pos === a.pos) || a;
-    const v = await askAdjust(`Capture ${root.label} adjusted?`, `Connect ${root.label} after trimming or bending it. A new version is captured; the earlier capture${a.versions > 1 ? 's stay' : ' stays'} as received, and the lot figures use the new one.`, 'Capture adjusted', {});
+    const v = await askAdjust(T('Capture {0} adjusted?', root.label), a.versions > 1 ? T('Connect {0} after trimming or bending it. A new version is captured; the earlier captures stay as received, and the lot figures use the new one.', root.label) : T('Connect {0} after trimming or bending it. A new version is captured; the earlier capture stays as received, and the lot figures use the new one.', root.label), T('Capture adjusted'), {});
     if (v) await batchCapture({ adjust: a.id, change: v.change, trimMm: v.trimMm });
   });
   for (const x of document.querySelectorAll('#batchBody [data-adjedit]')) x.onclick = () => run(async () => {
     const a = b.antennas.find((y) => y.id === Number(x.dataset.adjedit));
-    const v = await askAdjust(`What was adjusted on ${a.label}?`, 'Change and trim since the version before it. The trim (mm, + shortened) teaches the batch its MHz/mm.', 'Save', a);
+    const v = await askAdjust(T('What was adjusted on {0}?', a.label), T('Change and trim since the version before it. The trim (mm, + shortened) teaches the batch its MHz/mm.'), T('Save'), a);
     if (!v) return;
     const r = await api('PUT', `api/batches/${bid}/antennas/${a.id}`, { change: v.change, trimMm: v.trimMm });
     S.batch = r.batch; S.batchKey = ''; renderBatch(); toast(r.message, { undo: () => batchUndo(bid) });
@@ -2059,18 +2065,18 @@ function renderBatch() {
   const tr = $('bvTrim'); if (tr) tr.onclick = () => run(async () => {
     await api('POST', 'api/mock/action', { action: 'trim', mm: SIM_TRIM_MM });
     if (!S.state.continuous) await api('POST', 'api/sweep');
-    toast(`Simulated antenna trimmed ${SIM_TRIM_MM} mm: capture it with Adjusted… on its row`);
+    toast(T('Simulated antenna trimmed {0} mm: capture it with Adjusted… on its row', SIM_TRIM_MM));
   });
   updateBatchLive();
 }
 function batchN() { const v = Number(store('batchN')); return [1, 3, 5, 10].includes(v) ? v : 1; }
 const SIM_TRIM_MM = 0.5; // "Trim simulated antenna": about +5 MHz at 869 MHz
-async function batchUndo(bid) { const u = await api('POST', `api/batches/${bid}/undo`); S.batch = u.batch; S.batchKey = ''; renderBatch(); toast('Restored'); }
+async function batchUndo(bid) { const u = await api('POST', `api/batches/${bid}/undo`); S.batch = u.batch; S.batchKey = ''; renderBatch(); toast(T('Restored')); }
 // askAdjust asks what was changed on an antenna (free text) and the trim in
 // mm (+ shortened, − lengthened, empty: not a length change).
 async function askAdjust(title, text, ok, a) {
-  const f = `<label class="stepsub">What was changed <input id="adjChange" maxlength="80" placeholder="e.g. cut 1 mm, bent 10°" value="${esc(a.change || '')}"></label>
-    <label class="stepsub">Trim, mm <span class="muted">(+ shortened, − lengthened; empty: no length change)</span><input id="adjTrim" type="number" step="0.05" inputmode="decimal" placeholder="e.g. 1" value="${a.trimMm || ''}"></label>`;
+  const f = `<label class="stepsub">${T('What was changed')} <input id="adjChange" maxlength="80" placeholder="${T('e.g. cut 1 mm, bent 10°')}" value="${esc(a.change || '')}"></label>
+    <label class="stepsub">${T('Trim, mm')} <span class="muted">${T('(+ shortened, − lengthened; empty: no length change)')}</span><input id="adjTrim" type="number" step="0.05" inputmode="decimal" placeholder="${T('e.g. 1')}" value="${a.trimMm || ''}"></label>`;
   if (!(await ask(title, text, ok, f))) return null;
   const t = Number(($('adjTrim').value || '').replace(',', '.'));
   return { change: $('adjChange').value.trim(), trimMm: Number.isFinite(t) ? t : 0 };
@@ -2089,12 +2095,12 @@ async function batchCapture(opt = {}) {
     return;
   }
   const btn = $('bvCapture');
-  if (btn) { btn.disabled = true; btn.textContent = 'Measuring…'; }
+  if (btn) { btn.disabled = true; btn.textContent = T('Measuring…'); }
   try {
     const r = await api('POST', `api/batches/${encodeURIComponent(b.id)}/capture`, what);
     S.batch = r.batch; S.batchKey = ''; renderBatch();
     const a = r.batch.antennas.find((x) => x.id === r.id);
-    toast(`${r.message}: ${a ? a.metrics.tuning.text : ''}`, { undo: async () => { const u = await api('POST', `api/batches/${encodeURIComponent(b.id)}/undo`); S.batch = u.batch; S.batchKey = ''; renderBatch(); toast('Restored'); } });
+    toast(`${r.message}: ${a ? a.metrics.tuning.text : ''}`, { undo: async () => { const u = await api('POST', `api/batches/${encodeURIComponent(b.id)}/undo`); S.batch = u.batch; S.batchKey = ''; renderBatch(); toast(T('Restored')); } });
   } finally { if ($('bvCapture') && !S.batchKey) renderBatch(); else updateBatchLive(); }
 }
 // nextSimulated: unscrew the antenna (open cable for a moment), then the
@@ -2114,20 +2120,20 @@ async function printBatchSheet() {
     const r = await api('POST', `api/batches/${encodeURIComponent(b.id)}/sheet`);
     if (HOST) await HOST.openReport(w, r.url, r.file, '#print');
     else if (w) w.location = r.url + '#print'; else location.href = r.url + '#print';
-    toast('Batch sheet saved: ' + r.file);
+    toast(T('Batch sheet saved: {0}', r.file));
   } catch (e) { if (w) w.close(); throw e; }
 }
-const ARR = { waiting: 'waiting for a steady reading', noantenna: 'no antenna: connect the next one', moving: '<b class="mv">moving…</b>',
-  settling: 'steady %r/%n: keep still', ready: '<b class="ok">new antenna: capturing</b>', same: 'same antenna as the last capture: connect the next one',
-  still: 'captured: unscrew it and connect the next one' };
+const ARR = { waiting: T('waiting for a steady reading'), noantenna: T('no antenna: connect the next one'), moving: T('<b class="mv">moving…</b>'),
+  settling: T('steady %r/%n: keep still'), ready: T('<b class="ok">new antenna: capturing</b>'), same: T('same antenna as the last capture: connect the next one'),
+  still: T('captured: unscrew it and connect the next one') };
 function updateBatchLive() {
   const b = S.batch; if (!b || !$('bvCapture')) return;
   const prob = batchProblem(), pb = $('bvProblem');
-  const wrong = /current sweep is|file/.test(prob), none = /No sweep/.test(prob);
+  const wrong = bpKind === 'wrong', none = bpKind === 'none';
   pb.hidden = !prob;
   if (prob) {
-    const title = none ? 'Sweep first' : wrong ? 'Not this profile' : 'Cannot capture';
-    const btn = (wrong || none) && !S.state.tune.active ? ` <button type="button" class="small" id="bvSwitch">${none ? 'Sweep' : 'Switch to'} ${esc(b.profile)}</button>` : '';
+    const title = none ? T('Sweep first') : wrong ? T('Not this profile') : T('Cannot capture');
+    const btn = (wrong || none) && !S.state.tune.active ? ` <button type="button" class="small" id="bvSwitch">${none ? T('Sweep {0}', esc(b.profile)) : T('Switch to {0}', esc(b.profile))}</button>` : '';
     pb.innerHTML = `<span class="wi">!</span><div><b>${title}</b>${esc(prob)}${btn}</div>`;
     const sw = $('bvSwitch'); if (sw) sw.onclick = () => selectProfile(b.profile);
   }
@@ -2137,9 +2143,9 @@ function updateBatchLive() {
   const live = S.res && S.res.batch;
   let txt = '';
   if (auto) {
-    if (!S.state.continuous) txt = 'turn LIVE on';
+    if (!S.state.continuous) txt = T('turn LIVE on');
     else if (live && live.status) txt = (ARR[live.status] || live.status).replace('%r', live.run).replace('%n', live.need);
-    else txt = 'waiting for a sweep';
+    else txt = T('waiting for a sweep');
   }
   $('bvAutoStatus').innerHTML = txt;
   drawBatch();
@@ -2149,7 +2155,7 @@ function onBatchResult(r) {
   if (!bl) return;
   if (bl.captured && bl.captured !== S.batchLastAuto) {
     S.batchLastAuto = bl.captured;
-    toast(`Antenna ${bl.n} captured automatically`); // n: its position in the lot (the capture id is internal)
+    toast(T('Antenna {0} captured automatically', bl.n)); // n: its position in the lot (the capture id is internal)
   }
   if (bview() && S.batch && S.batch.id === bl.id && bl.version !== S.batch.version && !S.batchLoading) {
     S.batchLoading = true;
@@ -2167,9 +2173,9 @@ function drawBatch() {
   for (const a of b.antennas) if (a.current && !a.metrics.outliers.length) ys.push({ y: a.swr, color: hexA(c1, 0.55), width: 1.2 });
   for (const a of b.antennas) if (a.current && a.metrics.outliers.length) ys.push({ y: a.swr, color: c2, width: 1.6, dash: [6, 3] });
   if (liveOK && base.freq.length === r.freq.length) ys.push({ y: r.derived.swr, color: css('--ink'), width: 2.6 });
-  if (!base.freq.length) { const { ctx, w, h } = setup(cv); ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(`Sweep the ${b.profile} profile to see the live trace`, w / 2, h / 2); }
-  else drawLine(cv, { r: base, ys, ymin: 1, ymax: 5, yticks: swrTicks(5), yfmt: String, hlines: [{ y: goodLim(b.summary.window.limit), label: 'SWR ' + +goodLim(b.summary.window.limit).toFixed(2) }, { y: b.summary.window.limit, label: 'SWR ' + +b.summary.window.limit.toFixed(2) }],
-    envelope: b.summary.n > 1 ? { min: b.envMin, max: b.envMax } : null, vline: { f: b.target, label: 'target ' + mhzR(b.target) }, noCursor: true, noBandLabels: true });
+  if (!base.freq.length) { const { ctx, w, h } = setup(cv); ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(T('Sweep the {0} profile to see the live trace', b.profile), w / 2, h / 2); }
+  else drawLine(cv, { r: base, ys, ymin: 1, ymax: 5, yticks: swrTicks(5), yfmt: String, hlines: [{ y: goodLim(b.summary.window.limit), label: T('SWR {0}', +goodLim(b.summary.window.limit).toFixed(2)) }, { y: b.summary.window.limit, label: T('SWR {0}', +b.summary.window.limit.toFixed(2)) }],
+    envelope: b.summary.n > 1 ? { min: b.envMin, max: b.envMax } : null, vline: { f: b.target, label: T('target {0}', mhzR(b.target)) }, noCursor: true, noBandLabels: true });
   drawBatchStrip(liveOK ? r : null);
 }
 // drawBatchStrip: the resonance of each antenna on a frequency axis, in
@@ -2229,13 +2235,13 @@ function drawBatchStrip(live) {
   const ink = css('--ink'), ink2 = css('--ink2'), muted = css('--muted');
   // title row
   ctx.fillStyle = ink2; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText(`Resonance of each antenna (${found.length})`, x0, yTitle);
+  ctx.fillText(T('Resonance of each antenna ({0})', found.length), x0, yTitle);
   ctx.textBaseline = 'middle';
   // (a) band bracket
   if (band.name) {
     const a = fx(band.lo), z = fx(band.hi);
     ctx.strokeStyle = ink2; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(a, yBand - 5); ctx.lineTo(a, yBand + 3); ctx.lineTo(z, yBand + 3); ctx.lineTo(z, yBand - 5); ctx.stroke();
-    const lbl = `${band.name} band ${mhz(band.lo)}–${mhz(band.hi)} MHz`, lw = ctx.measureText(lbl).width;
+    const lbl = T('{0} band {1}–{2} MHz', band.name, mhz(band.lo), mhz(band.hi)), lw = ctx.measureText(lbl).width;
     ctx.fillStyle = ink2; ctx.textAlign = 'left';
     let lx = (a + z) / 2 - lw / 2; lx = Math.max(x0, Math.min(x1 - lw, lx));
     if (z - a < lw) lx = z + 6 + lw < x1 ? z + 6 : Math.max(x0, a - 6 - lw);
@@ -2249,14 +2255,14 @@ function drawBatchStrip(live) {
     ctx.strokeStyle = css('--good-ink'); ctx.lineWidth = 1; ctx.strokeRect(a + 0.5, yWin - 6.5, z - a - 1, 13);
     const aa = fx(b.target - sm.aimHz), az = fx(b.target + sm.aimHz);
     ctx.fillStyle = css('--good-ink'); ctx.fillRect(aa, yWin - 3, Math.max(2, az - aa), 6);
-    const lbl = win.mode === 'auto' ? `acceptance Auto ${sm.offMin < 0 ? `${(sm.offMin / 1e6).toFixed(1)} / +${(sm.offMax / 1e6).toFixed(1)}` : '± ' + (win.hz / 1e6).toFixed(2)} MHz · aim ± ${(sm.aimHz / 1e6).toFixed(2)}`
-      : `acceptance ± ${(win.hz / 1e6).toFixed(2)} MHz`;
+    const lbl = win.mode === 'auto' ? T('acceptance Auto {0} MHz · aim ± {1}', sm.offMin < 0 ? `${(sm.offMin / 1e6).toFixed(1)} / +${(sm.offMax / 1e6).toFixed(1)}` : '± ' + (win.hz / 1e6).toFixed(2), (sm.aimHz / 1e6).toFixed(2))
+      : T('acceptance ± {0} MHz', (win.hz / 1e6).toFixed(2));
     const lw = ctx.measureText(lbl).width;
     ctx.fillStyle = ink2;
     if (z + 8 + lw < x1) { ctx.textAlign = 'left'; ctx.fillText(lbl, z + 8, yWin); } else if (a - 8 - lw > x0) { ctx.textAlign = 'right'; ctx.fillText(lbl, a - 8, yWin); }
     else { ctx.textAlign = 'left'; ctx.fillText(lbl, x0, yWin - 14); }
   } else {
-    ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.fillText('acceptance: ' + (win.note || 'no window yet'), x0, yWin);
+    ctx.fillStyle = muted; ctx.textAlign = 'left'; ctx.fillText(T('acceptance: {0}', win.note || T('no window yet')), x0, yWin);
   }
   // The target and the live resonance cross the window and antenna lanes
   // only (behind the marks), never the summary lane and its label.
@@ -2303,8 +2309,8 @@ function drawBatchStrip(live) {
     }
     const xm = fx(mean);
     ctx.beginPath(); ctx.moveTo(xm, ySum - 6); ctx.lineTo(xm + 6, ySum); ctx.lineTo(xm, ySum + 6); ctx.lineTo(xm - 6, ySum); ctx.fill();
-    const what = nRes >= 5 ? ` ± σ ${(sm.sigmaHz / 1e6).toFixed(2)}` : nRes >= 3 ? ` ± ${(sm.biasCIHz / 1e6).toFixed(2)} (95 % CI)` : '';
-    const lbl = `mean ${mhz(mean)}${what} MHz${nRes < 5 ? ` · n = ${nRes}` : ''}`, lw = ctx.measureText(lbl).width;
+    const what = nRes >= 5 ? ` ± σ ${(sm.sigmaHz / 1e6).toFixed(2)}` : nRes >= 3 ? ` ± ${(sm.biasCIHz / 1e6).toFixed(2)} ${T('(95 % CI)')}` : '';
+    const lbl = T('mean {0}{1} MHz', mhz(mean), what) + (nRes < 5 ? ` · n = ${nRes}` : ''), lw = ctx.measureText(lbl).width;
     const xr = Math.min(x1, fx(z)) + 10, xl = Math.max(x0, fx(a)) - 10;
     ctx.textAlign = 'left';
     if (xr + lw < x1) ctx.fillText(lbl, xr, ySum); else if (xl - lw > x0) { ctx.textAlign = 'right'; ctx.fillText(lbl, xl, ySum); } else ctx.fillText(lbl, x0, ySum + 13);
@@ -2323,7 +2329,7 @@ function drawBatchStrip(live) {
   ctx.fillStyle = muted; ctx.textAlign = 'right'; ctx.fillText('MHz', x1, axis + 20);
   // legend (shapes)
   ctx.textAlign = 'left';
-  const leg = [['●', css('--good-ink'), 'tuned (aim)'], ['◆', '#1b8a6b', 'OK, in margin'], ['▼▲', css('--warn-ink'), 'shorten / lengthen'], ['✕', css('--bad-ink'), 'fails the SWR limit'], ['◯', ink, 'outlier']];
+  const leg = [['●', css('--good-ink'), T('tuned (aim)')], ['◆', '#1b8a6b', T('OK, in margin')], ['▼▲', css('--warn-ink'), T('shorten / lengthen')], ['✕', css('--bad-ink'), T('fails the SWR limit')], ['◯', ink, T('outlier')]];
   let lx = x0;
   for (const [sym, c, t] of leg) {
     ctx.fillStyle = c; ctx.fillText(sym, lx, axis + 20); lx += ctx.measureText(sym).width + 4;
@@ -2333,7 +2339,7 @@ function drawBatchStrip(live) {
   if (liveRes) { // the antenna on the cable now: its value in the title row
     const x = fx(liveRes);
     ctx.fillStyle = ink; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.font = FB;
-    ctx.fillText(`live: ${mhz(liveRes)} MHz${x < x0 ? ' ◀' : x > x1 ? ' ▶' : ''}`, x1, yTitle); ctx.font = F;
+    ctx.fillText(T('live: {0} MHz{1}', mhz(liveRes), x < x0 ? ' ◀' : x > x1 ? ' ▶' : ''), x1, yTitle); ctx.font = F;
   }
   cv._strip = { marks: marks.length, levels: nLv, h: H };
 }
@@ -2352,9 +2358,9 @@ document.addEventListener('keydown', (e) => {
 const SMALL_MAX = 200;
 function smallPrintFields(p, caption, note) {
   const def = (S.state && S.state.cal.settings.linkNoteDefault) || '';
-  return `<label class="wide">Photo caption (optional, small print under the photo)<input id="${p}Cap" maxlength="${SMALL_MAX}" value="${esc(caption || '')}"></label>
-    <label class="wide">Link note (optional, small print under the link)<input id="${p}Note" maxlength="${SMALL_MAX}" value="${esc(note == null ? def : note)}">
-      <span class="small"><label class="check"><input type="checkbox" id="${p}NoteDef" ${def && def === (note == null ? def : note) ? 'checked' : ''}> use as default for new antennas and batches</label></span></label>`;
+  return `<label class="wide">${T('Photo caption (optional, small print under the photo)')}<input id="${p}Cap" maxlength="${SMALL_MAX}" value="${esc(caption || '')}"></label>
+    <label class="wide">${T('Link note (optional, small print under the link)')}<input id="${p}Note" maxlength="${SMALL_MAX}" value="${esc(note == null ? def : note)}">
+      <span class="small"><label class="check"><input type="checkbox" id="${p}NoteDef" ${def && def === (note == null ? def : note) ? 'checked' : ''}> ${T('use as default for new antennas and batches')}</label></span></label>`;
 }
 async function smallPrintValues(p) {
   const cap = ($(p + 'Cap').value || '').trim(), note = ($(p + 'Note').value || '').trim();
@@ -2369,8 +2375,8 @@ async function smallPrintValues(p) {
 // tolerance: the band SWR limit drives GOOD / OK / BAD everywhere; the
 // resonance tolerance is a tuning goal (Auto: as far as the band stays
 // below the limit, from the antenna's own curve).
-const ACC_LIMITS = [[1.5, 'strict'], [2, 'typical datasheet'], [2.5, 'loose']];
-const ACC_TOLS = [['auto', 'Auto: as far as the band stays within the SWR limit'], ['tight', 'Tight ± 0.15 % (TUNE\'s fine aim)', 0.15], ['normal', 'Normal ± 0.5 %', 0.5], ['loose', 'Loose ± 1 %', 1], ['custom', 'Custom']];
+const ACC_LIMITS = [[1.5, T('strict')], [2, T('typical datasheet')], [2.5, T('loose')]];
+const ACC_TOLS = [['auto', T('Auto: as far as the band stays within the SWR limit')], ['tight', T('Tight ± 0.15 % (TUNE\'s fine aim)'), 0.15], ['normal', T('Normal ± 0.5 %'), 0.5], ['loose', T('Loose ± 1 %'), 1], ['custom', T('Custom')]];
 function accTarget() {
   const st = S.state, p = st.profiles.find((x) => x.id === st.acceptance.profile);
   const b = (p && p.bands && p.bands[0]) || (st.config.bands || [])[0];
@@ -2386,48 +2392,48 @@ function openAccept() {
   const st = S.state, a = st.acceptance, s = a.setting, tgt = accTarget(), m = accAutoMargin();
   const lim0 = a.limit, tol0 = s.tol || 'auto';
   const isPreset = ACC_LIMITS.some(([v]) => v === lim0);
-  const autoTxt = m && m.ok && m.window > 0 ? `± ${(m.window / 1e6).toFixed(2)} MHz${m.open ? ' or more' : ''} at ${mhzR(tgt)} (from the latest sweep)`
-    : m && m.ok ? 'none: the band is not covered at this limit' : 'measure this profile first';
-  $('accBody').innerHTML = `<div class="step">Acceptance</div>
-    <div class="stepsub">For the <b>${esc(a.profile)}</b> profile${a.own ? ' (its own setting)' : ' (the default for every profile)'}.</div>
-    <fieldset class="accset"><legend>Band SWR limit: drives GOOD / OK / BAD and "band covered"</legend>
-      ${ACC_LIMITS.map(([v, l]) => `<label class="check"><input type="radio" name="accL" value="${v}" ${isPreset && v === lim0 ? 'checked' : ''}> SWR &lt; ${v.toFixed(1)} <span class="muted">${l}${v === 2 ? ', default' : ''}</span></label>`).join('')}
-      <label class="check"><input type="radio" name="accL" value="custom" ${isPreset ? '' : 'checked'}> custom <input id="accLc" type="number" min="1.1" max="10" step="0.05" value="${isPreset ? '' : lim0}" style="width:6em"></label>
+  const autoTxt = m && m.ok && m.window > 0 ? T('± {0} MHz{1} at {2} (from the latest sweep)', (m.window / 1e6).toFixed(2), m.open ? ' ' + T('or more') : '', mhzR(tgt))
+    : m && m.ok ? T('none: the band is not covered at this limit') : T('measure this profile first');
+  $('accBody').innerHTML = `<div class="step">${T('Acceptance')}</div>
+    <div class="stepsub">${T('For the <b>{0}</b> profile{1}.', esc(a.profile), a.own ? ' ' + T('(its own setting)') : ' ' + T('(the default for every profile)'))}</div>
+    <fieldset class="accset"><legend>${T('Band SWR limit: drives GOOD / OK / BAD and "band covered"')}</legend>
+      ${ACC_LIMITS.map(([v, l]) => `<label class="check"><input type="radio" name="accL" value="${v}" ${isPreset && v === lim0 ? 'checked' : ''}> ${T('SWR &lt; {0}', v.toFixed(1))} <span class="muted">${l}${v === 2 ? ', ' + T('default') : ''}</span></label>`).join('')}
+      <label class="check"><input type="radio" name="accL" value="custom" ${isPreset ? '' : 'checked'}> ${T('custom')} <input id="accLc" type="number" min="1.1" max="10" step="0.05" value="${isPreset ? '' : lim0}" style="width:6em"></label>
       <div class="small muted" id="accMap"></div></fieldset>
-    <fieldset class="accset"><legend>Resonance tolerance: the tuning goal</legend>
+    <fieldset class="accset"><legend>${T('Resonance tolerance: the tuning goal')}</legend>
       ${ACC_TOLS.map(([v, l, pct]) => `<label class="check"><input type="radio" name="accT" value="${v}" ${tol0 === v ? 'checked' : ''}> ${l}
-        <span class="muted small" id="accW_${v}">${v === 'auto' ? autoTxt : pct ? `± ${mhz2(tgt * pct / 100)} MHz at ${mhzR(tgt)}` : ''}</span>
+        <span class="muted small" id="accW_${v}">${v === 'auto' ? autoTxt : pct ? T('± {0} MHz at {1}', mhz2(tgt * pct / 100), mhzR(tgt)) : ''}</span>
         ${v === 'custom' ? `<input id="accTv" type="number" min="0.001" step="0.01" style="width:6em" value="${s.tolPct || s.tolMHz || ''}"> <select id="accTu"><option value="pct" ${s.tolMHz ? '' : 'selected'}>%</option><option value="mhz" ${s.tolMHz ? 'selected' : ''}>MHz</option></select>` : ''}</label>`).join('')}
     </fieldset>
-    <fieldset class="accset"><legend>Use it for</legend>
-      <label class="check"><input type="radio" name="accScope" value="profile" ${a.own ? 'checked' : ''}> the ${esc(a.profile)} profile only</label>
-      <label class="check"><input type="radio" name="accScope" value="default" ${a.own ? '' : 'checked'}> every profile (the default)</label></fieldset>
-    <div class="row"><button id="accSave" class="primary bigbtn" type="button">Save</button>
-      ${a.own ? '<button id="accReset" class="ghost" type="button">Use the default for this profile</button>' : ''}
-      <button id="accCancel" class="ghost" type="button">Cancel</button></div>
-    <div class="acchelp"><b>Why these settings?</b> Antenna datasheets do not give a resonance tolerance: they give the VSWR over the whole band, usually 2:1 (return loss ≥ 9.5 dB), 1.5:1 for good antennas, 2.2–2.5:1 for cheap ones. So the band SWR limit is what decides PASS / OK / FAIL.
-      A narrower resonance window still matters as a margin: the case, a hand, temperature or the spread of a batch move the resonance (an 868 MHz antenna 1 mm from a plastic case can shift about 5 MHz, and much more in a hand), while a whip's SWR &lt; 2 bandwidth is about 50 MHz wide.
-      <b>Auto</b> measures that margin on the antenna's own curve: how far the resonance may move before the band edges reach the limit. GOOD is half the limit's excess over 1:1 (1.5 for a limit of 2).</div>`;
+    <fieldset class="accset"><legend>${T('Use it for')}</legend>
+      <label class="check"><input type="radio" name="accScope" value="profile" ${a.own ? 'checked' : ''}> ${T('the {0} profile only', esc(a.profile))}</label>
+      <label class="check"><input type="radio" name="accScope" value="default" ${a.own ? '' : 'checked'}> ${T('every profile (the default)')}</label></fieldset>
+    <div class="row"><button id="accSave" class="primary bigbtn" type="button">${T('Save')}</button>
+      ${a.own ? `<button id="accReset" class="ghost" type="button">${T('Use the default for this profile')}</button>` : ''}
+      <button id="accCancel" class="ghost" type="button">${T('Cancel')}</button></div>
+    <div class="acchelp">${T('<b>Why these settings?</b> Antenna datasheets do not give a resonance tolerance: they give the VSWR over the whole band, usually 2:1 (return loss ≥ 9.5 dB), 1.5:1 for good antennas, 2.2–2.5:1 for cheap ones. So the band SWR limit is what decides PASS / OK / FAIL.')}
+      ${T('A narrower resonance window still matters as a margin: the case, a hand, temperature or the spread of a batch move the resonance (an 868 MHz antenna 1 mm from a plastic case can shift about 5 MHz, and much more in a hand), while a whip\'s SWR &lt; 2 bandwidth is about 50 MHz wide.')}
+      ${T('<b>Auto</b> measures that margin on the antenna\'s own curve: how far the resonance may move before the band edges reach the limit. GOOD is half the limit\'s excess over 1:1 (1.5 for a limit of 2).')}</div>`;
   $('accView').hidden = false; lockBody();
   const upd = () => {
     const l = accLimit();
-    $('accMap').textContent = l ? `GOOD: worst in-band SWR below ${(1 + (l - 1) / 2).toFixed(2)} · OK: below ${l.toFixed(2)} · BAD: ${l.toFixed(2)} or more` : 'give a limit between 1.1 and 10';
+    $('accMap').textContent = l ? T('GOOD: worst in-band SWR below {0} · OK: below {1} · BAD: {1} or more', (1 + (l - 1) / 2).toFixed(2), l.toFixed(2)) : T('give a limit between 1.1 and 10');
     const v = parseFloat($('accTv').value), u = $('accTu').value;
-    $('accW_custom').textContent = v > 0 ? (u === 'pct' ? `± ${mhz2(tgt * v / 100)} MHz at ${mhzR(tgt)}` : `± ${(v / (tgt / 1e6) * 100).toFixed(3)} % at ${mhzR(tgt)}`) : '';
+    $('accW_custom').textContent = v > 0 ? (u === 'pct' ? T('± {0} MHz at {1}', mhz2(tgt * v / 100), mhzR(tgt)) : T('± {0} % at {1}', (v / (tgt / 1e6) * 100).toFixed(3), mhzR(tgt))) : '';
   };
   for (const i of document.querySelectorAll('#accBody input, #accBody select')) i.oninput = upd;
   $('accLc').onfocus = () => { document.querySelector('input[name=accL][value=custom]').checked = true; };
   $('accTv').onfocus = () => { document.querySelector('input[name=accT][value=custom]').checked = true; };
   upd();
   $('accSave').onclick = () => run(async () => {
-    const l = accLimit(); if (!l) throw new Error('give an SWR limit between 1.1 and 10');
+    const l = accLimit(); if (!l) throw new Error(T('give an SWR limit between 1.1 and 10'));
     const t = document.querySelector('input[name=accT]:checked').value, acc = { swrLimit: l, tol: t };
-    if (t === 'custom') { const v = parseFloat($('accTv').value); if (!(v > 0)) throw new Error('give the custom tolerance'); if ($('accTu').value === 'pct') acc.tolPct = v; else acc.tolMHz = v; }
+    if (t === 'custom') { const v = parseFloat($('accTv').value); if (!(v > 0)) throw new Error(T('give the custom tolerance')); if ($('accTu').value === 'pct') acc.tolPct = v; else acc.tolMHz = v; }
     const scope = document.querySelector('input[name=accScope]:checked').value;
     S.state = await api('POST', 'api/acceptance', { profile: a.profile, scope, accept: acc });
-    closeAccept(); renderState(); toast('Acceptance saved: verdicts and batch statuses use it now');
+    closeAccept(); renderState(); toast(T('Acceptance saved: verdicts and batch statuses use it now'));
   });
-  if ($('accReset')) $('accReset').onclick = () => run(async () => { S.state = await api('POST', 'api/acceptance', { profile: a.profile, reset: true }); closeAccept(); renderState(); toast('This profile uses the default acceptance again'); });
+  if ($('accReset')) $('accReset').onclick = () => run(async () => { S.state = await api('POST', 'api/acceptance', { profile: a.profile, reset: true }); closeAccept(); renderState(); toast(T('This profile uses the default acceptance again')); });
   $('accCancel').onclick = closeAccept;
 }
 function accLimit() {
@@ -2442,18 +2448,18 @@ $('accClose').onclick = closeAccept;
 // Acceptance / Setup check / Measure ×N controls.
 function accBar(r) {
   const b0 = r.summary.bands[0], l = (b0 && b0.limit) || lim();
-  let txt = `band SWR &lt; ${fmtL(l)}`;
+  let txt = T('band SWR &lt; {0}', fmtL(l));
   const a = r.accept;
   if (a) {
     txt = esc(a.window.text);
     const m = a.margin;
-    if (m && m.ok && !suspect()) txt += m.covered ? ` · margin used <b>${Math.round(m.usedPct)} %</b>` : ' · <b class="badtxt">band not covered at the limit</b>';
+    if (m && m.ok && !suspect()) txt += m.covered ? ' · ' + T('margin used <b>{0} %</b>', Math.round(m.usedPct)) : ' · ' + T('<b class="badtxt">band not covered at the limit</b>');
   }
   const live = !r.source;
-  return `<div class="accbar" id="accBar"><span class="acctext"><b>Acceptance:</b> ${txt}</span><span class="sp"></span>
-    <button type="button" class="ghost small" id="accOpen" title="Band SWR limit and resonance tolerance">Acceptance…</button>
-    ${live ? `<button type="button" class="ghost small" id="setupOpen" title="Is the cable part of the antenna? Compare hands off with a hand on the cable">Setup check</button>${measureCtl('mm')}` : ''}</div>
-    ${r.multi ? `<div class="multiline" id="multiLine"><b>Measurement:</b> ${esc(r.multi.text)}</div>` : ''}`;
+  return `<div class="accbar" id="accBar"><span class="acctext">${T('<b>Acceptance:</b>')} ${txt}</span><span class="sp"></span>
+    <button type="button" class="ghost small" id="accOpen" title="${T('Band SWR limit and resonance tolerance')}">${T('Acceptance…')}</button>
+    ${live ? `<button type="button" class="ghost small" id="setupOpen" title="${T('Is the cable part of the antenna? Compare hands off with a hand on the cable')}">${T('Setup check')}</button>${measureCtl('mm')}` : ''}</div>
+    ${r.multi ? `<div class="multiline" id="multiLine">${T('<b>Measurement:</b> {0}', esc(r.multi.text))}</div>` : ''}`;
 }
 function bindAccBar() {
   if ($('accOpen')) $('accOpen').onclick = openAccept;
@@ -2468,13 +2474,13 @@ function bindAccBar() {
 function measureN() { const v = Number(store('measureN')); return [3, 5, 10].includes(v) ? v : 5; }
 function measureCtl(p) {
   const n = measureN(), rs = store('measureReseat') === '1';
-  return `<span class="mctl"><select id="${p}MN" aria-label="Number of sweeps">${[3, 5, 10].map((v) => `<option value="${v}" ${v === n ? 'selected' : ''}>×${v}</option>`).join('')}</select>
-    <label class="small check" title="Unscrew and reconnect (or move) the antenna between sweeps: the spread then includes the connector and the placement"><input type="checkbox" id="${p}MR" ${rs ? 'checked' : ''}> re-seat</label>
-    <button type="button" class="small" id="${p}MGo">Measure ×${n}</button></span>`;
+  return `<span class="mctl"><select id="${p}MN" aria-label="${T('Number of sweeps')}">${[3, 5, 10].map((v) => `<option value="${v}" ${v === n ? 'selected' : ''}>×${v}</option>`).join('')}</select>
+    <label class="small check" title="${T('Unscrew and reconnect (or move) the antenna between sweeps: the spread then includes the connector and the placement')}"><input type="checkbox" id="${p}MR" ${rs ? 'checked' : ''}> ${T('re-seat')}</label>
+    <button type="button" class="small" id="${p}MGo">${T('Measure ×{0}', n)}</button></span>`;
 }
 function bindMeasureCtl(p, opts, done) {
   const sel = $(p + 'MN'), cb = $(p + 'MR'), go = $(p + 'MGo'); if (!go) return;
-  sel.onchange = () => { store('measureN', sel.value); go.textContent = 'Measure ×' + sel.value; };
+  sel.onchange = () => { store('measureN', sel.value); go.textContent = T('Measure ×{0}', sel.value); };
   cb.onchange = () => store('measureReseat', cb.checked ? '1' : '0');
   go.onclick = () => run(async () => {
     const o = opts();
@@ -2483,7 +2489,7 @@ function bindMeasureCtl(p, opts, done) {
     renderMeasureBar();
   });
 }
-const RESEAT = { waiting: 'waiting: unscrew and reconnect it, or move it', noantenna: 'open cable: reconnect the antenna', moving: '<b class="mv">moving…</b>', settling: 'steady %r/%n: keep still', ready: 'steady: measuring' };
+const RESEAT = { waiting: T('waiting: unscrew and reconnect it, or move it'), noantenna: T('open cable: reconnect the antenna'), moving: T('<b class="mv">moving…</b>'), settling: T('steady %r/%n: keep still'), ready: T('steady: measuring') };
 function renderMeasureBar() {
   const m = S.state && S.state.measure, box = $('measureBar');
   if (m && !m.running && S.measureSeen !== m.id && S.measureStarted === m.id) {
@@ -2498,25 +2504,25 @@ function renderMeasureBar() {
   box.hidden = !(m && m.running);
   if (box.hidden) { box.innerHTML = ''; return; }
   const re = m.reseat && m.phase && m.phase !== 'sweeping';
-  const what = m.for === 'batch' ? 'Batch capture' : m.for === 'setup' ? 'Setup check ' + m.step : 'Measure';
+  const what = m.for === 'batch' ? T('Batch capture') : m.for === 'setup' ? T('Setup check {0}', m.step) : T('Measure');
   const mock = S.state.mockScenarios && S.state.mockScenarios.length;
-  box.innerHTML = `<div class="mrow"><b>${what} ×${m.n}${m.reseat ? ' · re-seat' : ''}</b> <span class="mcount" id="measureCount">${m.done}/${m.n}</span>
+  box.innerHTML = `<div class="mrow"><b>${what} ×${m.n}${m.reseat ? ' · ' + T('re-seat') : ''}</b> <span class="mcount" id="measureCount">${m.done}/${m.n}</span>
       <progress max="${m.n}" value="${m.done}"></progress>
-      ${re ? `<button type="button" class="small" id="measureCont" title="Take the next sweep now">Continue</button>${mock ? '<button type="button" class="ghost small" id="measureSim" title="Simulator: unscrew the antenna and screw it on again">Simulate re-seat</button>' : ''}` : ''}
-      <button type="button" class="ghost small" id="measureCancel">Cancel</button></div>
-    ${re ? `<div class="mmsg">${esc(m.message)} <span class="hstatus">${(RESEAT[m.phase] || esc(m.phase)).replace('%r', m.run).replace('%n', m.need)}</span></div>` : '<div class="mmsg muted">fresh sweeps, vector-averaged</div>'}`;
+      ${re ? `<button type="button" class="small" id="measureCont" title="${T('Take the next sweep now')}">${T('Continue')}</button>${mock ? `<button type="button" class="ghost small" id="measureSim" title="${T('Simulator: unscrew the antenna and screw it on again')}">${T('Simulate re-seat')}</button>` : ''}` : ''}
+      <button type="button" class="ghost small" id="measureCancel">${T('Cancel')}</button></div>
+    ${re ? `<div class="mmsg">${esc(m.message)} <span class="hstatus">${(RESEAT[m.phase] || esc(m.phase)).replace('%r', m.run).replace('%n', m.need)}</span></div>` : `<div class="mmsg muted">${T('fresh sweeps, vector-averaged')}</div>`}`;
   $('measureCancel').onclick = () => run(() => api('POST', 'api/measure/cancel'));
   if ($('measureCont')) $('measureCont').onclick = () => run(() => api('POST', 'api/measure/continue'));
   if ($('measureSim')) $('measureSim').onclick = () => run(() => api('POST', 'api/mock/action', { action: 'reseat' }));
 }
 
 // ---------- setup check: is the cable part of the antenna? ----------
-const SETUP_STEPS = [['A', 'Hands off, cable as installed', 'Leave the antenna and its cable exactly as they will be used. Nobody touches them.'],
-  ['B', 'Hold the cable 10–20 cm below the antenna', 'Hold the coax in your hand, 10–20 cm below the antenna, and keep still.'],
-  ['C', 'Touch the cable near the VNA (optional)', 'Hold the cable near the NanoVNA instead.']];
+const SETUP_STEPS = [['A', T('Hands off, cable as installed'), T('Leave the antenna and its cable exactly as they will be used. Nobody touches them.')],
+  ['B', T('Hold the cable 10–20 cm below the antenna'), T('Hold the coax in your hand, 10–20 cm below the antenna, and keep still.')],
+  ['C', T('Touch the cable near the VNA (optional)'), T('Hold the cable near the NanoVNA instead.')]];
 const SETUP_CLASS = { quiet: 'good', slight: 'ok', coupled: 'bad' };
 async function openSetup() {
-  if (S.state.tune.active) throw new Error('close TUNE first');
+  if (S.state.tune.active) throw new Error(T('close TUNE first'));
   $('setupView').hidden = false; lockBody();
   renderSetup();
 }
@@ -2530,22 +2536,21 @@ function renderSetup() {
   const rows = SETUP_STEPS.map(([k, t, help]) => {
     const c = got(k), can = !busy && (k === 'A' || got('A'));
     return `<div class="sstep ${c ? 'done' : ''}"><div class="sk">${k}</div><div class="sb"><b>${t}</b><div class="small muted">${help}</div>
-      ${c ? `<div class="small">resonance <b>${c.found ? mhz(c.resFreq) + ' MHz' : '–'}</b> · SWR at target ${swrText(c.swrTarget)}${c.bandWorst ? ' · worst in band ' + swrText(c.bandWorst) : ''} · average of ${c.n} (${c.time})</div>` : ''}</div>
-      <button type="button" class="${k === 'A' || got('A') ? 'primary' : 'ghost'} small" data-setup="${k}" ${can ? '' : 'disabled'}>${c ? 'Again' : 'Capture ' + k}</button></div>`;
+      ${c ? `<div class="small">${T('resonance <b>{0}</b> · SWR at target {1}{2} · average of {3} ({4})', c.found ? mhz(c.resFreq) + ' MHz' : '–', swrText(c.swrTarget), c.bandWorst ? ' · ' + T('worst in band {0}', swrText(c.bandWorst)) : '', c.n, c.time)}</div>` : ''}</div>
+      <button type="button" class="${k === 'A' || got('A') ? 'primary' : 'ghost'} small" data-setup="${k}" ${can ? '' : 'disabled'}>${c ? T('Again') : T('Capture {0}', k)}</button></div>`;
   }).join('');
   const diff = res ? res.steps.map((d) => `<li>${esc(d.text)}</li>`).join('') : '';
-  box.innerHTML = `<div class="step">Setup check: is the cable part of the antenna?</div>
-    <div class="stepsub">A whip or monopole without a proper ground plane uses the coax shield as its other half: the cable radiates, and touching it changes the reading.
-      Capture the antenna hands off (A), then with a hand on the cable (B); each step averages a few fresh sweeps.</div>
-    ${mock ? `<label class="check mockhand"><input type="checkbox" id="setupHand" ${st.mockHand ? 'checked' : ''}> Simulated hand on the cable <span class="muted small">(simulator; try the <b>cm869</b> antenna, a whip whose cable radiates)</span></label>` : ''}
+  box.innerHTML = `<div class="step">${T('Setup check: is the cable part of the antenna?')}</div>
+    <div class="stepsub">${T('A whip or monopole without a proper ground plane uses the coax shield as its other half: the cable radiates, and touching it changes the reading. Capture the antenna hands off (A), then with a hand on the cable (B); each step averages a few fresh sweeps.')}</div>
+    ${mock ? `<label class="check mockhand"><input type="checkbox" id="setupHand" ${st.mockHand ? 'checked' : ''}> ${T('Simulated hand on the cable')} <span class="muted small">${T('(simulator; try the <b>cm869</b> antenna, a whip whose cable radiates)')}</span></label>` : ''}
     <div class="ssteps">${rows}</div>
     ${res ? `<div class="vcard ${SETUP_CLASS[res.verdict]} wide setupres" id="setupResult"><div class="vtitle"><h3>${esc(res.title)}</h3></div>
       <div class="vline">${esc(res.advice)}</div><ul class="small">${diff}</ul>
-      <div class="small muted">Thresholds: a change counts only above 3 σ of the measurement noise (from the sweeps of each step). Quiet: the resonance moved less than 10 % of the tolerance window (± ${(sv.window / 1e6).toFixed(2)} MHz) and the curve less than 0.01 RMS |ΔΓ|. The cable is part of the antenna from half the window, 0.03 RMS |ΔΓ|, or a quarter of the SWR limit's excess in the band's worst SWR.
-      The result is kept with the antenna on its next sheet${st.batch.active ? ' and noted in the active batch' : ''}.</div></div>` : ''}
-    <div class="row"><button type="button" class="ghost small" id="setupReset" ${sv ? '' : 'disabled'}>Start over</button></div>
-    <div class="acchelp"><b>My antenna looks better when I hold the cable.</b> A hand on the coax is a lossy load and changes the counterpoise: the resonance shifts and the SWR can look better because loss hides the mismatch, while less is radiated.
-      A PETG or other plastic mast is nearly transparent to RF unless the element touches it. Fix: a choke at the feed point (clip-on ferrites or a sleeve balun), and measure in the final installation.</div>`;
+      <div class="small muted">${T('Thresholds: a change counts only above 3 σ of the measurement noise (from the sweeps of each step). Quiet: the resonance moved less than 10 % of the tolerance window (± {0} MHz) and the curve less than 0.01 RMS |ΔΓ|. The cable is part of the antenna from half the window, 0.03 RMS |ΔΓ|, or a quarter of the SWR limit\'s excess in the band\'s worst SWR.', (sv.window / 1e6).toFixed(2))}
+      ${st.batch.active ? T('The result is kept with the antenna on its next sheet and noted in the active batch.') : T('The result is kept with the antenna on its next sheet.')}</div></div>` : ''}
+    <div class="row"><button type="button" class="ghost small" id="setupReset" ${sv ? '' : 'disabled'}>${T('Start over')}</button></div>
+    <div class="acchelp">${T('<b>My antenna looks better when I hold the cable.</b> A hand on the coax is a lossy load and changes the counterpoise: the resonance shifts and the SWR can look better because loss hides the mismatch, while less is radiated.')}
+      ${T('A PETG or other plastic mast is nearly transparent to RF unless the element touches it. Fix: a choke at the feed point (clip-on ferrites or a sleeve balun), and measure in the final installation.')}</div>`;
   for (const b of box.querySelectorAll('[data-setup]')) b.onclick = () => run(async () => {
     S.state = await api('POST', 'api/measure', { n: 4, for: 'setup', step: b.dataset.setup });
     renderMeasureBar(); renderSetup();

@@ -605,6 +605,13 @@ whole flash, calibration included. Linux needs a udev rule and Windows the
 WinUSB driver for DFU mode; macOS needs nothing: see
 [USB drivers and permissions](#usb-drivers-and-permissions).
 
+### Language
+
+The interface is in English or French. By default it follows the browser's
+preferred language (Accept-Language); the selector in the top bar forces one
+(saved in the browser, `localStorage`) or goes back to *Auto*. The reports,
+sheets and warnings computed by the program follow the same choice.
+
 ### On a phone
 
 <p align="center">
@@ -794,7 +801,7 @@ to choose another folder.
 ```sh
 go build -o easyvna-web .
 go test -race ./... && go vet ./...
-scripts/test-js.sh            # firmware flasher unit tests (node)
+scripts/test-js.sh            # firmware flasher and translation checks (node)
 ./easyvna-web -mock
 ```
 

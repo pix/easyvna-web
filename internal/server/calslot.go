@@ -1,7 +1,8 @@
 package server
 
 import (
-	"fmt"
+	"errors"
+	"github.com/pix/easyvna-web/internal/i18n"
 	"math"
 )
 
@@ -37,12 +38,12 @@ func (s *Server) checkSaveSlotLocked(slot int, r CalRange) error {
 		if p.CalSlot != slot || sameRange(r, p) {
 			continue
 		}
-		where := "save it as " + s.slotNameLocked(s.calSlotForLocked(r)) + " instead"
+		where := i18n.T("save it as %s instead", s.slotNameLocked(s.calSlotForLocked(r)))
 		if s.calSlotForLocked(r) == slot {
-			where = "save it to a slot no profile uses"
+			where = i18n.T("save it to a slot no profile uses")
 		}
-		return fmt.Errorf("this would replace the %s calibration (%s, %d points) with one over %s, %d points: %s",
-			p.Label, mhzRange(p.Start, p.Stop), p.Points, mhzRange(r.Start, r.Stop), r.Points, where)
+		return errors.New(i18n.T("this would replace the %s calibration (%s, %d points) with one over %s, %d points: %s",
+			p.Label, mhzRange(p.Start, p.Stop), p.Points, mhzRange(r.Start, r.Stop), r.Points, where))
 	}
 	return nil
 }
@@ -75,7 +76,7 @@ func (s *Server) slotNameLocked(n int) string {
 	if n == Custom2Slot {
 		return "CUSTOM2"
 	}
-	return fmt.Sprintf("slot %d", n)
+	return i18n.T("slot %d", n)
 }
 
 func (s *Server) slotName(n int) string {

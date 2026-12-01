@@ -43,8 +43,15 @@ func main() {
 		os.Exit(1)
 	}
 	firmware := read(rp("web/static/firmware/" + fm.File))
+	// i18n.js, then every catalog (i18n-fr.js, ...), as index.html loads them.
+	i18nJS := read(rp("web/static/i18n.js"))
+	cats, _ := filepath.Glob(rp("web/static/i18n-*.js"))
+	for _, c := range cats {
+		i18nJS = append(append(i18nJS, '\n'), read(c)...)
+	}
 	page, err := htmlpack.Build(htmlpack.Inputs{
 		IndexHTML: read(rp("web/static/index.html")), StyleCSS: read(rp("web/static/style.css")), AppJS: read(rp("web/static/app.js")),
+		I18nJS:    i18nJS,
 		FlasherJS: read(rp("web/static/flasher.js")), FlasherCSS: read(rp("web/static/flasher.css")),
 		FirmwareManifest: manifest, Firmware: firmware,
 		HostCSS: read(rp("web/browser/host.css")), HostJS: read(rp("web/browser/host.js")),

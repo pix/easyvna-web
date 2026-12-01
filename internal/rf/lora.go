@@ -1,9 +1,10 @@
 package rf
 
 import (
-	"fmt"
 	"math"
 	"sort"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // LoRa / ISM bands used for classification. Ref is the frequency that
@@ -151,7 +152,7 @@ func ClassifyDips(dips []Dip, bands []Band) {
 			}
 		}
 		if best < 0 {
-			dp.Advice = "No reference bands."
+			dp.Advice = i18n.T("No reference bands.")
 			continue
 		}
 		b := bands[best]
@@ -172,32 +173,28 @@ func ClassifyDips(dips []Dip, bands []Band) {
 func dipAdvice(dp *Dip, b Band) string {
 	harm := ""
 	if dp.HarmonicN > 0 {
-		harm = fmt.Sprintf(" ≈%d× the %.1f MHz dip: probably a higher-order mode, tune the fundamental instead.",
+		harm = " " + i18n.T("≈%d× the %.1f MHz dip: probably a higher-order mode, tune the fundamental instead.",
 			dp.HarmonicN, dp.HarmonicOf/1e6)
 	}
 	switch {
 	case dp.InBand:
-		return fmt.Sprintf("In the %s band (%+.1f MHz from %.2f MHz).%s", b.Name, dp.OffsetRef/1e6, b.Reference()/1e6, harm)
+		return i18n.T("In the %s band (%+.1f MHz from %.2f MHz).", b.Name, dp.OffsetRef/1e6, b.Reference()/1e6) + harm
 	case !dp.Near:
-		return "Not near a LoRa band." + harm
+		return i18n.T("Not near a LoRa band.") + harm
 	case dp.HarmonicN > 0:
-		return fmt.Sprintf("%.1f MHz %s the %s band.%s", math.Abs(dp.OffsetEdge)/1e6, belowAbove(dp.OffsetEdge), b.Name, harm)
+		if dp.OffsetEdge < 0 {
+			return i18n.T("%.1f MHz below the %s band.", math.Abs(dp.OffsetEdge)/1e6, b.Name) + harm
+		}
+		return i18n.T("%.1f MHz above the %s band.", math.Abs(dp.OffsetEdge)/1e6, b.Name) + harm
 	}
 	// Resonant length scales ~1/f: new length = old · f_res / f_centre.
 	dp.LengthScalePct = 100 * (dp.Freq/b.Reference() - 1)
-	dir := "too long: shorten"
 	if dp.OffsetEdge > 0 {
-		dir = "too short: lengthen"
+		return i18n.T("%.1f MHz above the %s band (%.1f–%.1f MHz). If this is a monopole/dipole/whip it is too short: lengthen it by about %.1f %%.",
+			math.Abs(dp.OffsetEdge)/1e6, b.Name, b.Lo/1e6, b.Hi/1e6, math.Abs(dp.LengthScalePct))
 	}
-	return fmt.Sprintf("%.1f MHz %s the %s band (%.1f–%.1f MHz). If this is a monopole/dipole/whip it is %s it by about %.1f %%.",
-		math.Abs(dp.OffsetEdge)/1e6, belowAbove(dp.OffsetEdge), b.Name, b.Lo/1e6, b.Hi/1e6, dir, math.Abs(dp.LengthScalePct))
-}
-
-func belowAbove(off float64) string {
-	if off < 0 {
-		return "below"
-	}
-	return "above"
+	return i18n.T("%.1f MHz below the %s band (%.1f–%.1f MHz). If this is a monopole/dipole/whip it is too long: shorten it by about %.1f %%.",
+		math.Abs(dp.OffsetEdge)/1e6, b.Name, b.Lo/1e6, b.Hi/1e6, math.Abs(dp.LengthScalePct))
 }
 
 // NearestDip returns the resonance dip of band b: the dip closest to the

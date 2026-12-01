@@ -11,7 +11,7 @@ import (
 // The native program serves the flasher and the bundled firmware.
 func TestStaticHasFlasherAndFirmware(t *testing.T) {
 	st := Static()
-	for _, f := range []string{"index.html", "app.js", "flasher.js", "flasher.css"} {
+	for _, f := range []string{"index.html", "app.js", "flasher.js", "flasher.css", "i18n.js", "i18n-fr.js"} {
 		if _, err := fs.Stat(st, f); err != nil {
 			t.Error(err)
 		}

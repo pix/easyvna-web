@@ -2,13 +2,13 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -78,17 +78,17 @@ func bandPowerDB(freq, s21dB []float64, b rf.Band) float64 {
 func (c *CompareSession) live(res *Result) *CompareLive {
 	out := &CompareLive{Band: c.Band}
 	if len(res.Derived.S21dB) == 0 {
-		out.Problem = "no S21 in this sweep"
+		out.Problem = i18n.T("no S21 in this sweep")
 		return out
 	}
 	out.BandDB = bandPowerDB(res.Freq, res.Derived.S21dB, c.Band)
 	switch {
 	case len(c.AS21dB) == 0:
-		out.Problem = "store antenna A first"
+		out.Problem = i18n.T("store antenna A first")
 		return out
 	case res.Config.Profile != c.Profile || len(res.Freq) != len(c.Freq) ||
 		res.Freq[0] != c.Freq[0] || res.Freq[len(res.Freq)-1] != c.Freq[len(c.Freq)-1]:
-		out.Problem = fmt.Sprintf("A was stored on the %s profile: switch back to it", c.Profile)
+		out.Problem = i18n.T("A was stored on the %s profile: switch back to it", c.Profile)
 		return out
 	}
 	out.Ready = true
@@ -151,7 +151,7 @@ func (s *Server) hCompareStart(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if req.On && s.tune != nil {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("close TUNE first"))
+		writeErr(w, 409, errors.New(i18n.T("close TUNE first")))
 		return
 	}
 	if req.On && !s.compareOn {
@@ -181,7 +181,7 @@ func (s *Server) hCompareStoreA(w http.ResponseWriter, r *http.Request) {
 	last, cfg, prev := s.last, s.cfg, s.compare
 	s.mu.Unlock()
 	if last == nil || len(last.Derived.S21dB) == 0 || last.Config.Profile != cfg.Profile {
-		writeErr(w, 409, errors.New("no S21 sweep yet: wait for the live S21 reading, then store A"))
+		writeErr(w, 409, errors.New(i18n.T("no S21 sweep yet: wait for the live S21 reading, then store A")))
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -201,9 +201,9 @@ func (s *Server) hCompareStoreA(w http.ResponseWriter, r *http.Request) {
 	s.compare = c
 	s.mu.Unlock()
 	s.publishState()
-	msg := "stored " + name + " as reference A"
+	msg := i18n.T("stored %s as reference A", name)
 	if prev != nil && len(prev.AS21dB) > 0 {
-		msg += fmt.Sprintf(" (replaced %s and its %d results; Undo restores them)", prev.AName, len(prev.Leaderboard))
+		msg = i18n.T("stored %s as reference A (replaced %s and its %d results; Undo restores them)", name, prev.AName, len(prev.Leaderboard))
 	}
 	writeJSON(w, 200, map[string]any{"message": msg, "state": s.state()})
 }
@@ -220,7 +220,7 @@ func (s *Server) hCompareAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		writeErr(w, 400, errors.New("give the antenna a name"))
+		writeErr(w, 400, errors.New(i18n.T("give the antenna a name")))
 		return
 	}
 	s.mu.Lock()
@@ -231,7 +231,7 @@ func (s *Server) hCompareAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	if live == nil || !live.Ready {
 		s.mu.Unlock()
-		p := "store A first"
+		p := i18n.T("store A first")
 		if live != nil {
 			p = live.Problem
 		}
@@ -259,9 +259,9 @@ func (s *Server) hCompareAdd(w http.ResponseWriter, r *http.Request) {
 	s.compare = &cp
 	s.mu.Unlock()
 	s.publishState()
-	msg := fmt.Sprintf("%s: %+.1f dB vs %s", name, live.MeanDB, c.AName)
+	msg := i18n.T("%s: %+.1f dB vs %s", name, live.MeanDB, c.AName)
 	if replaced {
-		msg += " (replaced earlier result)"
+		msg = i18n.T("%s: %+.1f dB vs %s (replaced earlier result)", name, live.MeanDB, c.AName)
 	}
 	writeJSON(w, 200, map[string]any{"message": msg, "state": s.state()})
 }
@@ -271,7 +271,7 @@ func (s *Server) hCompareAdd(w http.ResponseWriter, r *http.Request) {
 func (s *Server) hCompareUndo(w http.ResponseWriter, r *http.Request) {
 	prev, err := s.store.LoadComparePrev()
 	if err != nil {
-		writeErr(w, 404, errors.New("nothing to undo"))
+		writeErr(w, 404, errors.New(i18n.T("nothing to undo")))
 		return
 	}
 	s.mu.Lock()
@@ -285,7 +285,7 @@ func (s *Server) hCompareUndo(w http.ResponseWriter, r *http.Request) {
 	s.compare = prev
 	s.mu.Unlock()
 	s.publishState()
-	writeJSON(w, 200, map[string]any{"message": "compare restored", "state": s.state()})
+	writeJSON(w, 200, map[string]any{"message": i18n.T("compare restored"), "state": s.state()})
 }
 
 // hCompareReset starts over (undoable).
@@ -301,5 +301,5 @@ func (s *Server) hCompareReset(w http.ResponseWriter, r *http.Request) {
 	s.compare = nil
 	s.mu.Unlock()
 	s.publishState()
-	writeJSON(w, 200, map[string]any{"message": "compare cleared", "state": s.state()})
+	writeJSON(w, 200, map[string]any{"message": i18n.T("compare cleared"), "state": s.state()})
 }

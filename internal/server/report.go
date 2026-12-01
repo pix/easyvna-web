@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -88,7 +89,19 @@ type reportData struct {
 	LinkNote     string
 }
 
-var verdictLabel = map[string]string{"good": "PASS", "ok": "OK", "bad": "FAIL"}
+// verdictText is the translated PASS / OK / FAIL label of a verdict code
+// ("" for the others).
+func verdictText(v string) string {
+	switch v {
+	case "good":
+		return i18n.T("PASS")
+	case "ok":
+		return i18n.T("OK")
+	case "bad":
+		return i18n.T("FAIL")
+	}
+	return ""
+}
 
 func mhzF(f float64) string { return fmt.Sprintf("%.2f", f/1e6) }
 
@@ -123,6 +136,17 @@ var reportFuncs = template.FuncMap{
 	"dmhz":       func(f, t float64) string { return signed1((f - t) / 1e6) },
 	"refname":    refName,
 	"mhzOf":      func(f float64) float64 { return f / 1e6 },
+	"t":          i18n.T,
+	"lang":       i18n.Lang,
+	"methodname": func(m string) string {
+		switch m {
+		case "fit":
+			return i18n.T("fit")
+		case "ratio":
+			return i18n.T("ratio")
+		}
+		return m
+	},
 	"z": func(r, x float64) string {
 		sign := "+"
 		if x < 0 {
@@ -170,31 +194,31 @@ func (s *Server) calNoteLocked(r *Result) (string, bool) {
 	a := s.cal.Active
 	switch {
 	case r.Source != nil:
-		return "not known: opened from the file " + r.Source.File + ", not measured here", false
+		return i18n.T("not known: opened from the file %s, not measured here", r.Source.File), false
 	case !r.CalApplied:
-		return "not calibrated", false
+		return i18n.T("not calibrated"), false
 	case a == nil:
-		return "calibrated (range unknown)", false
+		return i18n.T("calibrated (range unknown)"), false
 	case a.Start == r.Config.Start && a.Stop == r.Config.Stop:
-		return "calibrated for this range (" + a.Source + ")", true
+		return i18n.T("calibrated for this range (%s)", a.Source), true
 	case a.Start <= r.Config.Start && a.Stop >= r.Config.Stop:
-		return "calibration covers this range (" + mhzRange(a.Start, a.Stop) + ", interpolated)", true
+		return i18n.T("calibration covers this range (%s, interpolated)", mhzRange(a.Start, a.Stop)), true
 	}
-	return "calibration made for " + mhzRange(a.Start, a.Stop) + ", not this range", false
+	return i18n.T("calibration made for %s, not this range", mhzRange(a.Start, a.Stop)), false
 }
 
 func bandVerdict(prof string, b rf.BandSummary, warned bool) reportVerdict {
 	v := reportVerdict{Profile: prof, Range: mhzRange(b.Band.Lo, b.Band.Hi), Class: verdictClass(b.Verdict)}
-	v.Band = b.Band.Name + " MHz band"
+	v.Band = i18n.T("%s MHz band", b.Band.Name)
 	if b.Band.Hi-b.Band.Lo < 1e6 {
-		v.Band = b.Band.Name + " MHz sub-band"
+		v.Band = i18n.T("%s MHz sub-band", b.Band.Name)
 	}
-	v.Label = verdictLabel[b.Verdict]
+	v.Label = verdictText(b.Verdict)
 	if v.Label == "" {
-		v.Label = "N/A"
+		v.Label = i18n.T("N/A")
 	}
 	if warned {
-		v.Label, v.Class, v.Note = "CHECK", "na", "measurement warning: see above"
+		v.Label, v.Class, v.Note = i18n.T("CHECK"), "na", i18n.T("measurement warning: see above")
 	}
 	v.WorstSWR, v.WorstAt = swrF(b.WorstSWR), mhzF(b.WorstSWRFreq)+" MHz"
 	v.RL, v.ML = fmt.Sprintf("%.1f dB", b.WorstRL), fmt.Sprintf("%.2f dB", b.WorstML)
@@ -203,13 +227,13 @@ func bandVerdict(prof string, b rf.BandSummary, warned bool) reportVerdict {
 	if b.DipFreq != nil {
 		v.Resonance = mhzF(*b.DipFreq) + " MHz"
 		ref := b.Band.Reference()
-		v.Offset = signed1(*b.DipOffset/1e6) + " MHz vs " + fmt.Sprintf("%.3g", ref/1e6)
+		v.Offset = i18n.T("%s MHz vs %s", signed1(*b.DipOffset/1e6), fmt.Sprintf("%.3g", ref/1e6))
 		if b.DipEdgeOff != nil && *b.DipEdgeOff == 0 {
-			v.Offset += " (in band)"
+			v.Offset += " " + i18n.T("(in band)")
 		}
 	}
 	if !b.Covered && v.Note == "" {
-		v.Note = "sweep does not cover the whole band"
+		v.Note = i18n.T("sweep does not cover the whole band")
 	}
 	return v
 }
@@ -239,26 +263,26 @@ func (s *Server) buildReport(id, name, notes string, profiles []string, trimName
 		}
 		d.Simulated = s.info.Mock
 		if s.info.Experimental {
-			d.Device += " (experimental driver)"
+			d.Device += " " + i18n.T("(experimental driver)")
 		}
 	}
 	switch st := s.cal.Status; {
 	case !st.Known:
-		d.CalState = "unknown"
+		d.CalState = i18n.T("unknown")
 	case st.Applied && s.cal.Active != nil:
-		d.CalState, d.CalOK = "applied · "+s.cal.Active.Source+", "+mhzRange(s.cal.Active.Start, s.cal.Active.Stop), true
+		d.CalState, d.CalOK = i18n.T("applied · %s, %s", s.cal.Active.Source, mhzRange(s.cal.Active.Start, s.cal.Active.Stop)), true
 	case st.Applied:
-		d.CalState, d.CalOK = "applied (range unknown)", true
+		d.CalState, d.CalOK = i18n.T("applied (range unknown)"), true
 	default:
-		d.CalState = "not applied"
+		d.CalState = i18n.T("not applied")
 	}
 	order, labels := map[string]int{}, map[string]string{}
 	for i, p := range s.profiles {
 		order[p.ID] = i
 		if p.Identify {
-			labels[p.ID] = p.Label + " sweep · " + p.Sub
+			labels[p.ID] = i18n.T("%s sweep", p.Label) + " · " + p.Sub
 		} else {
-			labels[p.ID] = p.Label + " MHz profile · " + p.Sub
+			labels[p.ID] = i18n.T("%s MHz profile", p.Label) + " · " + p.Sub
 		}
 	}
 	var picked []*Result
@@ -275,7 +299,7 @@ func (s *Server) buildReport(id, name, notes string, profiles []string, trimName
 			label = fileLabel(r.Source) + " · " + mhzRange(r.Config.Start, r.Config.Stop)
 		}
 		if label == "" {
-			label = "Custom sweep · " + mhzRange(r.Config.Start, r.Config.Stop)
+			label = i18n.T("Custom sweep") + " · " + mhzRange(r.Config.Start, r.Config.Stop)
 		}
 		profNames = append(profNames, strings.SplitN(label, " · ", 2)[0])
 		warned := rf.Suspect(r.Summary.Warnings)
@@ -308,25 +332,25 @@ func (s *Server) buildReport(id, name, notes string, profiles []string, trimName
 		sec.Smith = smithSVG(r, 52)
 		sm := r.Summary
 		sec.Key = []reportKV{
-			{"Best SWR", swrF(sm.MinSWR) + " @ " + mhzF(sm.MinSWRFreq) + " MHz"},
-			{"Return loss there", fmt.Sprintf("%.1f dB", sm.BestRL)},
-			{"Mismatch loss there", fmt.Sprintf("%.2f dB", sm.MLAtMin)},
-			{"Impedance there", reportFuncs["z"].(func(float64, float64) string)(sm.ZAtMinR, sm.ZAtMinX)},
-			{"SWR < 2 bandwidth", reportFuncs["bw"].(func(rf.Bandwidth) string)(sm.BW2)},
-			{"Q (estimated)", reportFuncs["q"].(func(float64) string)(sm.Q)},
-			{"Sweep", fmt.Sprintf("%s, %d points%s", mhzRange(r.Config.Start, r.Config.Stop), len(r.Freq), avgNote(r.AvgN))},
-			{"Calibration", sec.CalNote},
+			{i18n.T("Best SWR"), i18n.T("%s @ %s MHz", swrF(sm.MinSWR), mhzF(sm.MinSWRFreq))},
+			{i18n.T("Return loss there"), fmt.Sprintf("%.1f dB", sm.BestRL)},
+			{i18n.T("Mismatch loss there"), fmt.Sprintf("%.2f dB", sm.MLAtMin)},
+			{i18n.T("Impedance there"), reportFuncs["z"].(func(float64, float64) string)(sm.ZAtMinR, sm.ZAtMinX)},
+			{i18n.T("SWR < 2 bandwidth"), reportFuncs["bw"].(func(rf.Bandwidth) string)(sm.BW2)},
+			{i18n.T("Q (estimated)"), reportFuncs["q"].(func(float64) string)(sm.Q)},
+			{i18n.T("Sweep"), i18n.T("%s, %d points", mhzRange(r.Config.Start, r.Config.Stop), len(r.Freq)) + avgNote(r.AvgN)},
+			{i18n.T("Calibration"), sec.CalNote},
 		}
 		if r.Accept != nil {
-			sec.Key = append(sec.Key, reportKV{"Acceptance", r.Accept.Window.Text})
+			sec.Key = append(sec.Key, reportKV{i18n.T("Acceptance"), r.Accept.Window.Text})
 		} else if !r.Config.Identify && len(r.Config.Bands) > 0 {
-			sec.Key = append(sec.Key, reportKV{"Acceptance", fmt.Sprintf("band SWR < %.1f", r.Config.Accept.Limit())})
+			sec.Key = append(sec.Key, reportKV{i18n.T("Acceptance"), i18n.T("band SWR < %.1f", r.Config.Accept.Limit())})
 		}
 		if r.Multi != nil {
-			sec.Key = append(sec.Key, reportKV{"Measurement", r.Multi.Text})
+			sec.Key = append(sec.Key, reportKV{i18n.T("Measurement"), r.Multi.Text})
 		}
 		if n := s.setupNoteFor(r); n != nil {
-			sec.Key = append(sec.Key, reportKV{"Setup check", n.Time.Format("15:04") + ": " + n.Line})
+			sec.Key = append(sec.Key, reportKV{i18n.T("Setup check"), n.Time.Format("15:04") + ": " + n.Line})
 		}
 		for i := 0; i < len(sec.Key); i += 2 {
 			sec.KeyRows = append(sec.KeyRows, sec.Key[i:min(i+2, len(sec.Key))])
@@ -346,7 +370,7 @@ func (s *Server) buildReport(id, name, notes string, profiles []string, trimName
 			h.Label = hs.label
 		}
 		if sum.WorstBand > 0 {
-			h.WorstBand = fmt.Sprintf("%s (position #%d)", swrF(sum.WorstBand), sum.WorstBandID)
+			h.WorstBand = i18n.T("%s (position #%d)", swrF(sum.WorstBand), sum.WorstBandID)
 		}
 		for _, p := range hs.h.Positions {
 			h.Rows = append(h.Rows, HoldPosView{ID: p.ID, Time: p.Time, ResFreq: p.ResFreq, MinSWR: p.MinSWR, BandWorst: p.BandWrst})
@@ -370,7 +394,7 @@ func (s *Server) buildReport(id, name, notes string, profiles []string, trimName
 		d.Batch, d.BatchPlot = &v, spreadSVG(v, 182, 27)
 	}
 	if len(d.Sections) == 0 && d.Trim == nil && d.Compare == nil && d.Hold == nil && d.Batch == nil {
-		return nil, nil, errors.New("nothing to report yet: sweep at least one profile")
+		return nil, nil, errors.New(i18n.T("nothing to report yet: sweep at least one profile"))
 	}
 	var buf bytes.Buffer
 	if err := reportTmpl.Execute(&buf, d); err != nil {
@@ -381,7 +405,7 @@ func (s *Server) buildReport(id, name, notes string, profiles []string, trimName
 
 func avgNote(n int) string {
 	if n > 1 {
-		return fmt.Sprintf(", average of %d", n)
+		return i18n.T(", average of %d", n)
 	}
 	return ""
 }
@@ -399,7 +423,7 @@ func reportPlots(r *Result) (template.HTML, template.HTML) {
 	thr := limitLines(r.Config.Accept)
 	swr := svgPlot{Wmm: 182, Hmm: 60, Freq: r.Freq, Series: []svgSeries{{Y: r.Derived.SWR, Color: svgTrace}},
 		YMin: 1, YMax: maxSWR, YTicks: niceTicks(1, maxSWR, 4), YFmt: func(v float64) string { return fmt.Sprintf("%g", v) },
-		YUnit: "SWR", Bands: r.Config.Bands, HLines: thr, Marks: marks, Title: "SWR", Class: "swr"}.render()
+		YUnit: i18n.T("SWR"), Bands: r.Config.Bands, HLines: thr, Marks: marks, Title: i18n.T("SWR"), Class: "swr"}.render()
 	lo := -30.0
 	for _, v := range r.Derived.S11dB {
 		lo = math.Min(lo, v)
@@ -408,9 +432,9 @@ func reportPlots(r *Result) (template.HTML, template.HTML) {
 	rl := svgPlot{Wmm: 124, Hmm: 52, Freq: r.Freq, Series: []svgSeries{{Y: r.Derived.S11dB, Color: svgTrace}},
 		YMin: lo, YMax: 0, YTicks: niceTicks(lo, 0, 4), YFmt: func(v float64) string { return fmt.Sprintf("%g", v) },
 		YUnit: "dB", Bands: r.Config.Bands,
-		HLines: []svgHLine{{Y: -rlOfSWR(r.Config.Accept.Limit()), Label: "SWR " + fmtG(r.Config.Accept.Limit()), Dash: "9 5"},
-			{Y: -rlOfSWR(r.Config.Accept.GoodLimit()), Label: "SWR " + fmtG(r.Config.Accept.GoodLimit()), Dash: "2 4"}},
-		Title: "Return loss (S11)", Class: "rl"}.render()
+		HLines: []svgHLine{{Y: -rlOfSWR(r.Config.Accept.Limit()), Label: i18n.T("SWR %s", fmtG(r.Config.Accept.Limit())), Dash: "9 5"},
+			{Y: -rlOfSWR(r.Config.Accept.GoodLimit()), Label: i18n.T("SWR %s", fmtG(r.Config.Accept.GoodLimit())), Dash: "2 4"}},
+		Title: i18n.T("Return loss (S11)"), Class: "rl"}.render()
 	return swr, rl
 }
 
@@ -448,7 +472,7 @@ func impedancePlotWith(r *Result, wmm, hmm float64, ref *Result) template.HTML {
 	return svgPlot{Wmm: wmm, Hmm: hmm, Freq: r.Freq, Series: series,
 		YMin: lo, YMax: hi, YTicks: ticks, YFmt: func(v float64) string { return fmt.Sprintf("%g", v) },
 		YUnit: "Ω", Bands: r.Config.Bands, HLines: []svgHLine{{Y: 50, Label: "50 Ω", Dash: "2 4"}},
-		Title: "Impedance: R solid, X dashed (Ω)", Class: "z"}.render()
+		Title: i18n.T("Impedance: R solid, X dashed (Ω)"), Class: "z"}.render()
 }
 
 // ReportChoice lists what a report can include (for the REPORT dialog).
@@ -473,15 +497,15 @@ func (s *Server) reportChoicesLocked() []ReportChoice {
 	}
 	for _, id := range []string{"custom", "custom2"} {
 		if r := s.lastByProfile[id]; r != nil {
-			lbl := "Custom "
+			lbl := i18n.T("Custom %s", mhzRange(r.Config.Start, r.Config.Stop))
 			if id == "custom2" {
-				lbl = "Custom 2 "
+				lbl = i18n.T("Custom 2 %s", mhzRange(r.Config.Start, r.Config.Stop))
 			}
-			out = append(out, ReportChoice{Profile: id, Label: lbl + mhzRange(r.Config.Start, r.Config.Stop), Time: r.Time})
+			out = append(out, ReportChoice{Profile: id, Label: lbl, Time: r.Time})
 		}
 	}
 	if r := s.lastByProfile["file"]; r != nil && r.Source != nil {
-		c := ReportChoice{Profile: "file", Label: "File " + r.Source.File, Time: r.Time, File: true}
+		c := ReportChoice{Profile: "file", Label: i18n.T("File %s", r.Source.File), Time: r.Time, File: true}
 		if len(r.Summary.Bands) > 0 && !r.Config.Identify {
 			c.Verdict = r.Summary.Bands[0].Verdict
 		}
@@ -510,7 +534,7 @@ func (s *Server) hReport(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(req.Name)
 	file, err := ReportFileName(name, time.Now())
 	if err != nil {
-		writeErr(w, 400, errors.New("give the antenna a name (1-80 characters)"))
+		writeErr(w, 400, errors.New(i18n.T("give the antenna a name (1-80 characters)")))
 		return
 	}
 	if req.Profiles == nil {

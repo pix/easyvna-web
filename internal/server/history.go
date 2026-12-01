@@ -12,7 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 )
 
@@ -240,12 +242,12 @@ func detectDrift(h []HistoryEntry) *DriftReport {
 		}
 	}
 	rep.Earlier = len(earlier)
-	what := last.Band + " MHz band"
+	what := i18n.T("%s MHz band", last.Band)
 	if last.Band == "" {
 		what = last.Range
 	}
 	if len(earlier) == 0 {
-		rep.Line = "First logged measurement of this antenna for the " + what + "."
+		rep.Line = i18n.T("First logged measurement of this antenna for the %s.", what)
 		return rep
 	}
 	prev := earlier[len(earlier)-1]
@@ -265,37 +267,36 @@ func detectDrift(h []HistoryEntry) *DriftReport {
 	bWorst := pick(func(e HistoryEntry) float64 { return e.WorstSWR })
 	bQ := pick(func(e HistoryEntry) float64 { return e.Q })
 	bR := pick(func(e HistoryEntry) float64 { return e.ResR })
-	since := "earlier measurements"
+	since := i18n.T("compared with earlier measurements")
 	if len(base) == 1 {
-		since = "the measurement of " + prev.Measured.Format("2006-01-02")
+		since = i18n.T("compared with the measurement of %s", prev.Measured.Format("2006-01-02"))
 	}
 
 	// Previous-measurement line.
-	parts := []string{"Previous measurement " + prev.Measured.Format("2006-01-02 15:04")}
+	parts := []string{i18n.T("Previous measurement %s", prev.Measured.Format("2006-01-02 15:04"))}
 	if prev.ResFreq > 0 && last.ResFreq > 0 {
-		parts = append(parts, fmt.Sprintf("resonance %.2f → %.2f MHz (%s)", prev.ResFreq/1e6, last.ResFreq/1e6, signed1((last.ResFreq-prev.ResFreq)/1e6)))
+		parts = append(parts, i18n.T("resonance %.2f → %.2f MHz (%s)", prev.ResFreq/1e6, last.ResFreq/1e6, signed1((last.ResFreq-prev.ResFreq)/1e6)))
 	}
 	if prev.WorstSWR > 0 && last.WorstSWR > 0 {
-		parts = append(parts, fmt.Sprintf("worst SWR %s → %s", swrF(prev.WorstSWR), swrF(last.WorstSWR)))
+		parts = append(parts, i18n.T("worst SWR %s → %s", swrF(prev.WorstSWR), swrF(last.WorstSWR)))
 	} else if prev.SWRAtTarget > 0 && last.SWRAtTarget > 0 {
-		parts = append(parts, fmt.Sprintf("SWR at %.2f MHz %s → %s", last.Target/1e6, swrF(prev.SWRAtTarget), swrF(last.SWRAtTarget)))
+		parts = append(parts, i18n.T("SWR at %.2f MHz %s → %s", last.Target/1e6, swrF(prev.SWRAtTarget), swrF(last.SWRAtTarget)))
 	}
 	if prev.Q > 0 && last.Q > 0 {
-		parts = append(parts, fmt.Sprintf("Q %.0f → %.0f", prev.Q, last.Q))
+		parts = append(parts, i18n.T("Q %.0f → %.0f", prev.Q, last.Q))
 	}
 
 	// Resonance shift.
 	if bRes > 0 && last.ResFreq > 0 {
 		df := last.ResFreq - bRes
 		if math.Abs(df) > math.Max(driftResFrac*bRes, driftResMinHz) {
-			dir := "up"
-			hint := "the element got shorter, or it is bent or loose"
+			text := i18n.T("The resonance went up by %.1f MHz %s (%.2f → %.2f MHz): the element got shorter, or it is bent or loose.",
+				math.Abs(df)/1e6, since, bRes/1e6, last.ResFreq/1e6)
 			if df < 0 {
-				dir, hint = "down", "something detunes it (enclosure, hand, nearby metal), or the element got longer"
+				text = i18n.T("The resonance went down by %.1f MHz %s (%.2f → %.2f MHz): something detunes it (enclosure, hand, nearby metal), or the element got longer.",
+					math.Abs(df)/1e6, since, bRes/1e6, last.ResFreq/1e6)
 			}
-			rep.Warnings = append(rep.Warnings, DriftWarning{Code: "resonance", Level: "warn", Title: "Resonance moved",
-				Text: fmt.Sprintf("The resonance went %s by %.1f MHz compared with %s (%.2f → %.2f MHz): %s.",
-					dir, math.Abs(df)/1e6, since, bRes/1e6, last.ResFreq/1e6, hint)})
+			rep.Warnings = append(rep.Warnings, DriftWarning{Code: "resonance", Level: "warn", Title: i18n.T("Resonance moved"), Text: text})
 		}
 	}
 	// SWR worse.
@@ -308,22 +309,25 @@ func detectDrift(h []HistoryEntry) *DriftReport {
 			if rf.VerdictAt(last.WorstSWR, lim) == "bad" {
 				lvl = "bad"
 			}
-			rep.Warnings = append(rep.Warnings, DriftWarning{Code: "swr", Level: lvl, Title: "SWR got worse",
-				Text: fmt.Sprintf("Worst SWR in the %s band went from %s to %s compared with %s.", last.Band, swrF(bWorst), swrF(last.WorstSWR), since)})
+			rep.Warnings = append(rep.Warnings, DriftWarning{Code: "swr", Level: lvl, Title: i18n.T("SWR got worse"),
+				Text: i18n.T("Worst SWR in the %s band went from %s to %s %s.", last.Band, swrF(bWorst), swrF(last.WorstSWR), since)})
 		}
 	}
 	// Signs of rising loss: broader dip (lower Q), higher R at resonance.
 	var signs []string
 	if bQ > 0 && last.Q > 0 && last.Q < (1-driftQDrop)*bQ {
-		signs = append(signs, fmt.Sprintf("the dip is broader (Q %.0f → %.0f)", bQ, last.Q))
+		signs = append(signs, i18n.T("the dip is broader (Q %.0f → %.0f)", bQ, last.Q))
 	}
 	if bR > 0 && last.ResR > 0 && last.ResR-bR >= driftRRiseOhms && last.ResR > (1+driftRRise)*bR {
-		signs = append(signs, fmt.Sprintf("R at resonance rose (%.0f → %.0f Ω)", bR, last.ResR))
+		signs = append(signs, i18n.T("R at resonance rose (%.0f → %.0f Ω)", bR, last.ResR))
 	}
 	if len(signs) > 0 {
-		rep.Warnings = append(rep.Warnings, DriftWarning{Code: "loss", Level: "warn", Title: "Signs of rising loss",
-			Text: "Compared with " + since + " " + strings.Join(signs, " and ") +
-				". Water in the coax, a corroded connector or a damaged radiator do this: check the cable and connectors."})
+		list := signs[0]
+		if len(signs) > 1 {
+			list = i18n.T("%s and %s", signs[0], signs[1])
+		}
+		rep.Warnings = append(rep.Warnings, DriftWarning{Code: "loss", Level: "warn", Title: i18n.T("Signs of rising loss"),
+			Text: i18n.T("%s %s. Water in the coax, a corroded connector or a damaged radiator do this: check the cable and connectors.", firstUpper(since), list)})
 	}
 	if len(rep.Warnings) > 0 {
 		cals := map[string]bool{}
@@ -331,23 +335,62 @@ func detectDrift(h []HistoryEntry) *DriftReport {
 			cals[e.Cal] = true
 		}
 		if len(cals) > 1 || !cals[last.Cal] {
-			rep.Warnings = append(rep.Warnings, DriftWarning{Code: "cal", Level: "info", Title: "Calibration differs",
-				Text: "The compared measurements were not calibrated the same way (" + last.Cal + " now): part of the change may come from that."})
+			rep.Warnings = append(rep.Warnings, DriftWarning{Code: "cal", Level: "info", Title: i18n.T("Calibration differs"),
+				Text: i18n.T("The compared measurements were not calibrated the same way (%s now): part of the change may come from that.", calName(last.Cal))})
 		}
 	}
 	if len(rep.Warnings) == 0 {
-		parts = append(parts, "no drift")
+		parts = append(parts, i18n.T("no drift"))
 	} else {
 		var t []string
 		for _, w := range rep.Warnings {
 			if w.Level != "info" {
-				t = append(t, strings.ToLower(w.Title))
+				t = append(t, lowerTitle(w.Title))
 			}
 		}
-		parts = append(parts, "drift: "+strings.Join(t, ", "))
+		parts = append(parts, i18n.T("drift: %s", strings.Join(t, ", ")))
 	}
 	rep.Line = strings.Join(parts, " · ") + "."
 	return rep
+}
+
+// lowerTitle lowercases a warning title for a running sentence. English
+// lowercases everything; other languages only the first letter, so that
+// acronyms (ROS) survive.
+func lowerTitle(t string) string {
+	if i18n.Lang() == "en" {
+		return strings.ToLower(t)
+	}
+	r := []rune(t)
+	if len(r) > 0 {
+		r[0] = unicode.ToLower(r[0])
+	}
+	return string(r)
+}
+
+// firstUpper capitalises the first letter of s.
+func firstUpper(s string) string {
+	r := []rune(s)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
+}
+
+// calName translates the stored calibration state of an entry or antenna
+// (see calLabelLocked; the stored value stays English).
+func calName(code string) string {
+	switch code {
+	case "from file":
+		return i18n.T("from file")
+	case "not calibrated":
+		return i18n.T("not calibrated")
+	case "calibrated":
+		return i18n.T("calibrated")
+	case "calibration does not fit":
+		return i18n.T("calibration does not fit")
+	}
+	return code
 }
 
 func rank(v string) int {
@@ -397,14 +440,14 @@ func (s *Server) hHistoryGet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) hHistoryLog(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PathValue("name"))
 	if _, err := SnapshotFile(name); err != nil {
-		writeErr(w, 400, errors.New("give the antenna a name (1-80 characters)"))
+		writeErr(w, 400, errors.New(i18n.T("give the antenna a name (1-80 characters)")))
 		return
 	}
 	s.mu.Lock()
 	last := s.last
 	if last == nil || last.Tune != nil {
 		s.mu.Unlock()
-		writeErr(w, 409, errors.New("sweep a profile first (TUNE sweeps are not logged)"))
+		writeErr(w, 409, errors.New(i18n.T("sweep a profile first (TUNE sweeps are not logged)")))
 		return
 	}
 	e := s.historyEntryLocked(last, "manual")
@@ -425,7 +468,7 @@ func (s *Server) hHistoryUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(a.History) == 0 {
-		writeErr(w, 409, errors.New("the history is empty"))
+		writeErr(w, 409, errors.New(i18n.T("the history is empty")))
 		return
 	}
 	a.History = a.History[:len(a.History)-1]

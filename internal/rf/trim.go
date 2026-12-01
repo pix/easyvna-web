@@ -2,8 +2,9 @@ package rf
 
 import (
 	"errors"
-	"fmt"
 	"math"
+
+	"github.com/pix/easyvna-web/internal/i18n"
 )
 
 // TrimPoint is one logged measurement: element length and the resonance
@@ -62,19 +63,19 @@ func FirstCut(fullMm float64) float64 {
 func CutAdvice(fullMm float64, cautious bool) (first float64, advice string) {
 	switch {
 	case fullMm < -OnTargetMm:
-		return 0, fmt.Sprintf("Resonance is above the target: the element is too short. Do not cut: cutting raises the resonance even more. "+
+		return 0, i18n.T("Resonance is above the target: the element is too short. Do not cut: cutting raises the resonance even more. "+
 			"Lengthen it by about %.1f mm (solder on wire or add an extension), or accept the offset.", -fullMm)
 	case fullMm <= OnTargetMm:
-		return 0, "On target: leave it."
+		return 0, i18n.T("On target: leave it.")
 	case !cautious:
-		return fullMm, fmt.Sprintf("Resonance is below the target: the element is too long. Cut %.1f mm (learnt from this antenna's log).", fullMm)
+		return fullMm, i18n.T("Resonance is below the target: the element is too long. Cut %.1f mm (learnt from this antenna's log).", fullMm)
 	}
 	first = FirstCut(fullMm)
-	why := "this antenna's MHz/mm is not learnt yet, and a cut wire cannot be made longer again. Log the result: the next estimate uses what this cut did."
+	why := i18n.T("this antenna's MHz/mm is not learnt yet, and a cut wire cannot be made longer again. Log the result: the next estimate uses what this cut did.")
 	if first <= 0 {
-		return 0, fmt.Sprintf("Resonance is below the target: the element is too long, but only by about %.1f mm. Trim less than %.1f mm at a time and measure: %s", fullMm, CutStepMm, why)
+		return 0, i18n.T("Resonance is below the target: the element is too long, but only by about %.1f mm. Trim less than %.1f mm at a time and measure: %s", fullMm, CutStepMm, why)
 	}
-	return first, fmt.Sprintf("Resonance is below the target: the element is too long. First cut: %.1f mm (full estimate %.1f mm). Cut only %.0f %% now: %s",
+	return first, i18n.T("Resonance is below the target: the element is too long. First cut: %.1f mm (full estimate %.1f mm). Cut only %.0f %% now: %s",
 		first, fullMm, 100*CautiousFraction, why)
 }
 
@@ -132,7 +133,7 @@ func PredictTrim(log []TrimPoint, target float64) (TrimPrediction, error) {
 		// mislogged length); fall back to the textbook slope.
 		slope = s0
 		p.Confidence = 0
-		p.Note = "The log is inconsistent (resonance did not rise when the element got shorter); using the textbook slope. Check the logged lengths."
+		p.Note = i18n.T("The log is inconsistent (resonance did not rise when the element got shorter); using the textbook slope. Check the logged lengths.")
 	}
 	if sxx > 0 && p.Confidence > 0 {
 		p.Method = "fit"

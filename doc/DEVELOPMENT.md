@@ -210,6 +210,14 @@ web/                         embedded UI (index.html, app.js, style.css; vanilla
                              flasher.js / flasher.css (FIRMWARE: WebUSB, STM32 DfuSe) and
                              firmware/ (bundled EasyVNA release + manifest.json)
 scripts/flasher/             simulated DfuSe bootloader + flasher unit tests (node --test)
+web/static/i18n.js           translations: T('English text', ...args), language choice
+                             (localStorage, else navigator.languages), static DOM pass;
+                             catalogs i18n-fr.js (English text -> French)
+internal/i18n/               the same for texts the Go code computes: i18n.T(format, args...),
+                             {{t "…"}} in templates; catalogs fr_*.go. The UI sends its
+                             language (X-EasyVNA-Lang header, ?lang= on api/events)
+scripts/i18n/                catalog checks: every T('…') and static index.html text is
+                             translated (node --test); Go: internal/i18n TestCoverageFrench
 internal/rf/                 RF math: SWR, RL, mismatch loss, Z, Q, port extension,
                              bandwidth, dips, band verdicts, warnings, REF deltas,
                              TUNE readout, trim learning, Touchstone/CSV

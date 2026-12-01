@@ -14,12 +14,15 @@
 // It then inserts the UI (index.html body) and runs flasher.js and app.js
 // unchanged.
 (() => {
+  const T = window.T || ((s, ...a) => s.replace(/\{(\d+)\}/g, (m, i) => (i < a.length ? String(a[i]) : m)));
+  const setLoading = (msg) => { const el = document.getElementById('ev-loading-text'); if (el) el.textContent = msg; };
+  setLoading(T('Loading EasyVNA Web…'));
   // NanoVNA-H / H4 (STM32 USB CDC), and NanoVNA V2 / LiteVNA (binary
   // protocol, experimental driver).
   const DEVICES = [{ usbVendorId: 0x0483, usbProductId: 0x5740 }, { usbVendorId: 0x04b4, usbProductId: 0x0008 }];
-  const NO_SERIAL = 'USB needs Chrome or Edge on a computer; the simulator works everywhere.';
-  const NO_PORT = 'No NanoVNA chosen yet: plug it in, switch it on, then press Connect and pick it in the list (USB 0483:5740, or 04b4:0008 for a V2).';
-  const LOST = 'NanoVNA disconnected (USB unplugged). Plug it back in: EasyVNA Web reconnects by itself, or press Connect.';
+  const NO_SERIAL = T('USB needs Chrome or Edge on a computer; the simulator works everywhere.');
+  const NO_PORT = T('No NanoVNA chosen yet: plug it in, switch it on, then press Connect and pick it in the list (USB 0483:5740, or 04b4:0008 for a V2).');
+  const LOST = T('NanoVNA disconnected (USB unplugged). Plug it back in: EasyVNA Web reconnects by itself, or press Connect.');
   const q = new URLSearchParams(location.search);
   const demo = q.has('demo');
   const hasSerial = !!navigator.serial;
@@ -37,7 +40,7 @@
         r.onupgradeneeded = () => r.result.createObjectStore('files');
         r.onsuccess = () => resolve(r.result);
         r.onerror = () => reject(r.error);
-        r.onblocked = () => reject(new Error('IndexedDB is blocked by another tab'));
+        r.onblocked = () => reject(new Error(T('IndexedDB is blocked by another tab')));
       });
     },
     req(mode, fn) {
@@ -45,7 +48,7 @@
         const tx = this.db.transaction('files', mode);
         const r = fn(tx.objectStore('files'));
         tx.oncomplete = () => resolve(r && r.result);
-        tx.onerror = tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error(T('IndexedDB transaction failed')));
       });
     },
     async load() {
@@ -99,8 +102,7 @@
         await port.open({ baudRate: 115200, bufferSize: 65536 });
       } catch (e) {
         this.chosen = null;
-        throw new Error('Could not open the NanoVNA (' + (e && e.message || e) + '). Another program or browser tab may be using it ' +
-          '(NanoVNA-Saver, a serial terminal, another EasyVNA Web tab): close it, then press Connect.');
+        throw new Error(T('Could not open the NanoVNA ({0}). Another program or browser tab may be using it (NanoVNA-Saver, a serial terminal, another EasyVNA Web tab): close it, then press Connect.', e && e.message || e));
       }
       const reader = port.readable.getReader(), writer = port.writable.getWriter();
       const info = port.getInfo ? port.getInfo() : {};
@@ -132,9 +134,9 @@
             if (done) break;
             if (value && value.length) onData(value);
           }
-          end(closing ? '' : 'NanoVNA disconnected: the serial stream ended.');
+          end(closing ? '' : T('NanoVNA disconnected: the serial stream ended.'));
         } catch (e) {
-          end(closing ? '' : 'NanoVNA disconnected (' + (e && e.message || e) + ').');
+          end(closing ? '' : T('NanoVNA disconnected ({0}).', e && e.message || e));
         }
       })();
       this.cur = h;
@@ -316,40 +318,39 @@
   function hostUI(version) {
     const btn = $('btnConnect');
     if (!demo) {
-      btn.dataset.idle = 'Connect'; // app.js shows Disconnect while connected
-      if (btn.textContent !== 'Disconnect') { btn.textContent = 'Connect'; btn.title = 'Choose the NanoVNA (USB) and connect'; }
+      btn.dataset.idle = T('Connect'); // app.js shows Disconnect while connected
+      if (btn.textContent !== T('Disconnect')) { btn.textContent = T('Connect'); btn.title = T('Choose the NanoVNA (USB) and connect'); }
     }
     const foot = document.querySelector('.foot');
-    if (foot) foot.append(` · ${version} (in your browser)`);
+    if (foot) foot.append(' · ' + T('{0} (in your browser)', version));
     const bar = document.createElement('div');
     bar.className = 'hostbar'; bar.id = 'hostbar';
     const here = location.pathname;
     const mode = demo
-      ? `<span class="hmode"><b>Simulator</b> · ${q.get('firmware') === 'v2' ? 'a simulated NanoVNA V2 (experimental driver, host calibration)' : 'a simulated NanoVNA-H4'} and test antennas, nothing to plug in</span>
-         <a class="btn ghost small" id="hostUSB" href="${here}">Use my NanoVNA</a>`
-      : `<span class="hmode"><b>USB</b> · NanoVNA-H / H4 (and, experimental, NanoVNA V2 / LiteVNA) through Web Serial${hasSerial ? '' : ' (not available in this browser)'}</span>
-         <a class="btn ghost small" id="hostDemo" href="${here}?demo">Try the simulator</a>`;
+      ? `<span class="hmode"><b>${T('Simulator')}</b> · ${T('{0} and test antennas, nothing to plug in', q.get('firmware') === 'v2' ? T('a simulated NanoVNA V2 (experimental driver, host calibration)') : T('a simulated NanoVNA-H4'))}</span>
+         <a class="btn ghost small" id="hostUSB" href="${here}">${T('Use my NanoVNA')}</a>`
+      : `<span class="hmode"><b>USB</b> · ${T('NanoVNA-H / H4 (and, experimental, NanoVNA V2 / LiteVNA) through Web Serial')}${hasSerial ? '' : ' ' + T('(not available in this browser)')}</span>
+         <a class="btn ghost small" id="hostDemo" href="${here}?demo">${T('Try the simulator')}</a>`;
     bar.innerHTML = `${mode}<span class="hsp"></span>
-      <span class="hdata" title="Settings, REF traces, trim logs, reports and snapshots are kept in this browser only">Data stays in this browser:</span>
-      <button class="ghost small" type="button" id="hostExport">Export data</button>
-      <button class="ghost small" type="button" id="hostImport">Import data</button>
+      <span class="hdata" title="${T('Settings, REF traces, trim logs, reports and snapshots are kept in this browser only')}">${T('Data stays in this browser:')}</span>
+      <button class="ghost small" type="button" id="hostExport">${T('Export data')}</button>
+      <button class="ghost small" type="button" id="hostImport">${T('Import data')}</button>
       <input type="file" id="hostImportFile" accept=".json,application/json" hidden>
-      ${fromFile ? '' : '<button class="ghost small" type="button" id="hostOffline" title="Save this whole app as one HTML file that runs without internet">Download for offline use</button>'}`;
+      ${fromFile ? '' : `<button class="ghost small" type="button" id="hostOffline" title="${T('Save this whole app as one HTML file that runs without internet')}">${T('Download for offline use')}</button>`}`;
     document.querySelector('header.top').after(bar);
     if (!demo && !hasSerial) {
       const n = document.createElement('div');
       n.className = 'hostnotice'; n.id = 'hostNotice'; n.setAttribute('role', 'note');
-      n.innerHTML = `<b>${NO_SERIAL}</b> <span>This browser has no Web Serial, so it cannot talk to a NanoVNA over USB.
-        You can still open a measurement file (.s1p, .s2p or CSV, e.g. saved by another VNA program) and get the full analysis.</span>
-        <button class="primary small" type="button" id="hostOpenFile">Open a measurement file</button>
-        <a class="btn ghost small" href="${here}?demo">Try the simulator</a>`;
+      n.innerHTML = `<b>${NO_SERIAL}</b> <span>${T('This browser has no Web Serial, so it cannot talk to a NanoVNA over USB. You can still open a measurement file (.s1p, .s2p or CSV, e.g. saved by another VNA program) and get the full analysis.')}</span>
+        <button class="primary small" type="button" id="hostOpenFile">${T('Open a measurement file')}</button>
+        <a class="btn ghost small" href="${here}?demo">${T('Try the simulator')}</a>`;
       bar.after(n);
       $('hostOpenFile').onclick = () => { if (typeof window.openMeasurementFile === 'function') window.openMeasurementFile(); };
     }
     if (storage.error) {
       const n = document.createElement('div');
       n.className = 'hostnotice'; n.setAttribute('role', 'note');
-      n.textContent = 'Browser storage is not available (' + (storage.error.message || storage.error) + '): settings and measurements are lost when you close this page. Use Export data to keep them.';
+      n.textContent = T('Browser storage is not available ({0}): settings and measurements are lost when you close this page. Use Export data to keep them.', storage.error.message || storage.error);
       bar.after(n);
     }
     $('hostExport').onclick = () => okFetch('api/backup').then(async (r) => saveBlob(await r.blob(), fileName(r, 'easyvna-web-backup.json'))).catch(fail);
@@ -361,15 +362,15 @@
       try {
         const body = await f.text();
         let n = 0;
-        try { n = (JSON.parse(body).files || []).length; } catch { throw new Error(f.name + ' is not an EasyVNA Web backup (Export data makes one).'); }
+        try { n = (JSON.parse(body).files || []).length; } catch { throw new Error(T('{0} is not an EasyVNA Web backup (Export data makes one).', f.name)); }
         const ok = typeof window.ask === 'function'
-          ? await window.ask(`Import ${n} files from ${f.name}?`, 'Files with the same name (settings, REF traces, trim logs, reports, snapshots) are replaced; the others are kept. The page reloads afterwards.', 'Import')
+          ? await window.ask(T('Import {0} files from {1}?', n, f.name), T('Files with the same name (settings, REF traces, trim logs, reports, snapshots) are replaced; the others are kept. The page reloads afterwards.'), T('Import'))
           : true;
         if (!ok) return;
         const r = await okFetch('api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
         const res = await r.json();
         await storage.flush();
-        if (typeof window.toast === 'function') window.toast(res.message + ', reloading…');
+        if (typeof window.toast === 'function') window.toast(T('{0}, reloading…', res.message));
         setTimeout(() => location.reload(), 600);
       } catch (err) { fail(err); }
     };
@@ -390,7 +391,7 @@
   // ---------- boot ----------
   const host = window.EasyVNAHost = {
     config: { demo, readOnly: q.has('readonly'), antenna: q.get('antenna') || '', firmware: q.get('firmware') || '',
-      storeLabel: (demo ? 'this browser (simulator data, IndexedDB "' : 'this browser (IndexedDB "') + DB + '")', files: [] },
+      storeLabel: demo ? T('this browser (simulator data, IndexedDB «{0}»)', DB) : T('this browser (IndexedDB «{0}»)', DB), files: [] },
     storage, serial,
     demo, fromFile, hasSerial,
     beforeConnect: async () => { if (!demo) await serial.choose(); },
@@ -400,8 +401,7 @@
     goReady: null,
   };
   function loading(msg, err) {
-    const t = $('ev-loading-text');
-    if (t) t.textContent = msg;
+    setLoading(msg);
     const l = $('ev-loading');
     if (l && err) l.classList.add('err');
   }
@@ -414,9 +414,9 @@
   }
   async function boot() {
     if (typeof WebAssembly !== 'object' || typeof DecompressionStream !== 'function') {
-      throw new Error('This browser is too old for EasyVNA Web (it needs WebAssembly and DecompressionStream). Use a current Chrome, Edge, Firefox or Safari.');
+      throw new Error(T('This browser is too old for EasyVNA Web (it needs WebAssembly and DecompressionStream). Use a current Chrome, Edge, Firefox or Safari.'));
     }
-    loading('Loading EasyVNA Web…');
+    loading(T('Loading EasyVNA Web…'));
     const [files, wasm] = await Promise.all([
       storage.load(),
       new Response(new Blob([b64bytes(text('ev-wasm'))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
@@ -425,7 +425,7 @@
     const ready = new Promise((resolve) => { host.goReady = resolve; });
     const go = new window.Go();
     const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
-    go.run(instance).then(() => loading('EasyVNA Web stopped. Reload the page.', true));
+    go.run(instance).then(() => loading(T('EasyVNA Web stopped. Reload the page.'), true));
     const version = await ready;
     H.goServe = host.goServe; H.goStream = host.goStream; H.goMockShell = host.goMockShell;
     window.fetch = apiFetch;
@@ -442,5 +442,5 @@
     const l = $('ev-loading');
     if (l) l.remove();
   }
-  boot().catch((e) => { console.error(e); loading('EasyVNA Web could not start: ' + (e.message || e), true); });
+  boot().catch((e) => { console.error(e); loading(T('EasyVNA Web could not start: {0}', e.message || e), true); });
 })();

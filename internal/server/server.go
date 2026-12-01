@@ -9,10 +9,12 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/pix/easyvna-web/internal/i18n"
 	"github.com/pix/easyvna-web/internal/rf"
 	"github.com/pix/easyvna-web/internal/vna"
 	"github.com/pix/easyvna-web/internal/vna/nanovnah"
@@ -58,6 +60,7 @@ type CalFlow struct {
 	Points  int               `json:"points"`
 	Steps   map[string]string `json:"steps"` // step -> "running" | "done" | "error"
 	Message string            `json:"message"`
+	Failed  bool              `json:"failed,omitempty"` // Message reports a failed step
 }
 
 // CalState is everything the UI shows about calibration.
@@ -342,7 +345,7 @@ func (s *Server) device(ctx context.Context) (vna.Device, error) {
 		s.mu.Unlock()
 		if auto && hc.RecallCal(cctx, slot) == nil {
 			sl := slot
-			hostActive = &CalRange{Start: meta.Start, Stop: meta.Stop, Points: meta.Points, Source: "saved as " + s.slotName(slot), Slot: &sl}
+			hostActive = &CalRange{Start: meta.Start, Stop: meta.Stop, Points: meta.Points, Source: i18n.T("saved as %s", s.slotName(slot)), Slot: &sl}
 		}
 	}
 	st, _ := dev.CalStatus(cctx)
@@ -388,14 +391,14 @@ func (s *Server) syncDeviceProfiles(ctx context.Context, dev vna.Device) {
 			}
 			p.Sub = mhzRange(dp.Start, dp.Stop)
 			if p.Identify {
-				p.Sub += " · which antenna?"
+				p.Sub += " · " + i18n.T("which antenna?")
 			}
 			if s.cfg.Profile == p.ID {
 				s.cfg.Start, s.cfg.Stop, s.cfg.Points = p.Start, p.Stop, p.Points
 			}
 			if dp.Active && dp.Cal && s.cal.Active == nil {
 				sl := dp.Slot
-				s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: "saved as " + s.slotNameLocked(sl) + " (device)", Slot: &sl}
+				s.cal.Active = &CalRange{Start: dp.Start, Stop: dp.Stop, Points: dp.Points, Source: i18n.T("saved as %s (device)", s.slotNameLocked(sl)), Slot: &sl}
 			}
 		}
 	}
@@ -598,7 +601,23 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
 	mux.Handle("GET /", http.FileServerFS(s.opt.Static))
-	return logRequests(s.log, mux)
+	return logRequests(s.log, s.withLang(mux))
+}
+
+// withLang follows the UI language (i18n.js): the X-EasyVNA-Lang header of
+// API calls, or ?lang= on the event stream. Texts computed from then on
+// (warnings, advice, reports) are in that language.
+func (s *Server) withLang(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		l := r.Header.Get("X-EasyVNA-Lang")
+		if l == "" && strings.HasPrefix(r.URL.Path, "/api/") {
+			l = r.URL.Query().Get("lang")
+		}
+		if l != "" && i18n.Set(l) {
+			s.publishState()
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func logRequests(l *log.Logger, h http.Handler) http.Handler {
